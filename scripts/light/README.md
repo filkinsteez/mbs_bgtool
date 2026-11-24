@@ -320,6 +320,15 @@ Output (default `artifacts/landing-sheet/<time>/`): `sheet.jpg` with every frame
 
 The banding score (`lib/banding.mjs`) is a hint for the eye, not a gate. Lines run through the frame's brightest place at 12 angles. Along each line, a band is a stretch whose hue stays within 35 degrees of where it started for 10 px or more; samples greyer than chroma 0.03 or darker than L 0.25 are skipped. `bands` is the most bands on one line. `sharp` is the most sharp steps on one line, where the hue turns 12 degrees or more within 24 px and turns fast for that line. The settings were set against counts by eye on eight frames at 1430505a: Sunrise Bold seed 4's six stripes read 7 bands, and Contour Atmospheric seed 1 reads 1. In a paired sheet the candidate's scores are orange when either number rose and green when one fell.
 
+### Slider sweep
+
+```sh
+node scripts/light/slider-sweep.mjs [--mood sunset,contour,rush] [--pack primary,bold,elemental,atmospheric] [--seeds 1,2]
+  [--format 16x9|9x16] [--long 200] [--ratio 4] [--floor 0.004] [--peak-floor 0.03] [--rev <commit>] [--patch <file>] [--out dir]
+```
+
+Whether the color sliders move the picture smoothly (AGENTS.md: "The line sweep and a slider-step sweep show no color jumps"). For each mood, seed, pack and color it steps that color's slider across its whole range (`stepRange`) in 5% steps (`MIX_STEP`), each step set from the pack's default mix as a slider run sets it (`runStep` in `src/tool/MixControl.tsx`: `linkMix(setStep(...))`). Every step is drawn as the tool draws it, with the landing sheet's calls (`toolControls`, `buildScene`, `withColorMix`, `withFilter` with no filter), 200 px on the long side with 2x supersampling, and the change per step is the mean Oklab difference between neighbouring steps. A step is flagged when it is at least `--ratio` (4) times the median of the steps around it (up to 3 on each side) and at least `--floor` (0.004), or when its worst 10 x 10 px block changes by at least `--peak-floor` (0.03) and 4 times that block measure's median around it. Each flagged step gets a strip in `strips/`: the frames two steps either side of it, each with its mix, and a map of where the step changed (white at its 99th percentile). `summary.md` lists the flagged steps, marking the ones that turn a color on or off, and every run's largest step against the steps around it; `steps.json` has every step; `curves-<mood>.png` plots the change per step against the color's share, a panel per pack and a line per color (seed 1 solid, later seeds dashed). `--rev` draws a commit from a frozen copy made with `git archive`, and `--patch` applies a patch to that copy (to HEAD's when `--rev` is left out) to sweep a candidate. The default run (three moods, four packs, seeds 1 and 2: 102 runs, about 1,700 frames) took 11 minutes on this Mac with other renders running. It exits 1 when a step is flagged.
+
 ## Metrics (`metrics.json`)
 
 All ΔE values are plain Euclidean Oklab distances (L on 0..1; about 0.02 is one just-noticeable difference). The roadmap's starting targets are mean under 0.03 and p95 under 0.06. Ignore rects and rounded corners are masked everywhere.
