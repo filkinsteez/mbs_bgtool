@@ -9,7 +9,11 @@
 //     with his drags).
 //
 //   node scripts/light/landing-sheet.mjs [--candidate <patch file | copy folder | commit>] [--base <commit>]
-//     [--out <dir>] [--keep-frames]
+//     [--out <dir>] [--keep-frames] [--set landing | contour-seeds] [--changed-only]
+//
+// --set picks the frames: `landing` (the list above, the default) or `contour-seeds` (Contour seeds 1-18, two rounds
+// of its nine layouts, in every pack at 16:9 and in Bold at 9:16, and the owner's seed 35). --changed-only leaves the
+// frames whose candidate matches the base out of the sheets; summary.md still lists every frame.
 //
 // The base (HEAD unless --base) is drawn from a frozen copy made with git archive. A patch is applied to a second
 // frozen copy of the base; a commit gets its own copy; a folder is drawn as it is. Without --candidate the sheet shows
@@ -34,7 +38,8 @@ const MOODS = ['sunset', 'contour', 'rush']
 const MOOD_NAME = { sunset: 'Sunrise', contour: 'Contour', rush: 'Rush' }
 const MOOD_FILE = { sunset: 'sunrise', contour: 'contour', rush: 'rush' }
 const PACKS = ['bold', 'elemental', 'atmospheric']
-const PACK_NAME = { bold: 'Bold', elemental: 'Elemental', atmospheric: 'Atmospheric' }
+const ALL_PACKS = ['primary', 'bold', 'elemental', 'atmospheric']
+const PACK_NAME = { primary: 'Primary', bold: 'Bold', elemental: 'Elemental', atmospheric: 'Atmospheric' }
 const UP_COLOR = { bold: 'Cyan', elemental: 'Lime', atmospheric: 'Ice' }
 const UP_SHARE = 0.75
 const VERTICAL_DRAG = { name: 'vertical', from: [0.5, 0.85], to: [0.5, 0.15] }
@@ -44,7 +49,15 @@ const SECTION_TITLE = {
   up: `One color at ${UP_SHARE * 100}% (Cyan, Lime, Ice), seed 1`,
   drags: 'Sunrise Bold, seed 1, under the four test drags and a vertical drag',
   owner: 'The owner\u2019s frames of 2026-11-11',
+  seeds: 'Contour seeds 1-18 (two rounds of its nine layouts), default mix and default view, 16:9',
+  'seeds-tall': 'Contour seeds 1-18 in Bold, 9:16',
 }
+
+const withIds = (frames) =>
+  frames.map((f) => ({
+    ...f,
+    id: [f.section, f.mood, f.pack, `s${f.seed}`, f.format, f.color && `${f.color.toLowerCase()}${UP_SHARE * 100}`, f.drag && f.drag.name.split(',')[0]].filter(Boolean).join('-'),
+  }))
 
 export function landingFrames() {
   const frames = []
@@ -56,11 +69,20 @@ export function landingFrames() {
   for (const seed of [17, 35]) for (const pack of PACKS) add({ section: 'owner', mood: 'contour', pack, seed, note: 'the owner\u2019s frame' })
   add({ section: 'owner', mood: 'rush', pack: 'elemental', seed: 2, drag: { name: 'owner, 2026-11-11', from: [0.85, 0.5], to: [0.85, 0.9] }, note: 'the owner\u2019s frame' })
   add({ section: 'owner', mood: 'sunset', pack: 'bold', seed: 2, drag: { name: 'owner, 2026-11-11', from: [0.5, 0.1], to: [0.5, 0.7] }, note: 'the owner\u2019s frame' })
-  return frames.map((f) => ({
-    ...f,
-    id: [f.section, f.mood, f.pack, `s${f.seed}`, f.format, f.color && `${f.color.toLowerCase()}${UP_SHARE * 100}`, f.drag && f.drag.name.split(',')[0]].filter(Boolean).join('-'),
-  }))
+  return withIds(frames)
 }
+
+/** Contour seeds 1-18 in every pack at 16:9 and in Bold at 9:16, and the owner's seed 35 in every pack. */
+export function contourSeedFrames() {
+  const frames = []
+  const add = (f) => frames.push({ format: '16x9', color: null, drag: null, note: '', mood: 'contour', ...f })
+  for (const pack of ALL_PACKS) for (let seed = 1; seed <= 18; seed++) add({ section: 'seeds', pack, seed })
+  for (let seed = 1; seed <= 18; seed++) add({ section: 'seeds-tall', pack: 'bold', seed, format: '9x16' })
+  for (const pack of ALL_PACKS) add({ section: 'owner', pack, seed: 35, note: 'the owner\u2019s frame' })
+  return withIds(frames)
+}
+
+const FRAME_SETS = { landing: landingFrames, 'contour-seeds': contourSeedFrames }
 
 function parseArgs(argv) {
   const args = {}
@@ -274,7 +296,9 @@ async function main() {
       cand = copyFor(rev, 'candidate')
       names.candidate = `commit ${rev}`
     }
-    const frames = landingFrames()
+    const setName = typeof args.set === 'string' ? args.set : 'landing'
+    if (!FRAME_SETS[setName]) throw new Error(`unknown --set ${setName}; use ${Object.keys(FRAME_SETS).join(' or ')}`)
+    const frames = FRAME_SETS[setName]()
     const started = Date.now()
     const baseRenders = await renderSide(base, frames)
     const candRenders = cand ? await renderSide(cand, frames) : null
@@ -298,9 +322,13 @@ async function main() {
     }
     const paired = Boolean(candRenders)
     const what = paired ? `${names.base} and ${names.candidate}` : names.base
-    await composeSheet(rows, names, `Landing sheet: ${what}. Stage on, as the tool draws.`, path.join(out, 'sheet.jpg'), paired)
+    const shown = paired && args['changed-only'] ? rows.filter((r) => !r.diff || r.diff.changed > 0) : rows
+    const left = rows.length - shown.length
+    const note = left ? ` ${left} frames with no pixel changed are left out.` : ''
+    await composeSheet(shown, names, `Landing sheet: ${what}. Stage on, as the tool draws.${note}`, path.join(out, 'sheet.jpg'), paired)
     for (const mood of MOODS) {
-      await composeSheet(rows.filter((r) => r.frame.mood === mood), names, `${MOOD_NAME[mood]}: ${what}`, path.join(out, `${MOOD_FILE[mood]}.jpg`), paired)
+      const moodRows = shown.filter((r) => r.frame.mood === mood)
+      if (moodRows.length) await composeSheet(moodRows, names, `${MOOD_NAME[mood]}: ${what}`, path.join(out, `${MOOD_FILE[mood]}.jpg`), paired)
     }
     const seconds = Math.round((Date.now() - started) / 1000)
     const kept = (s) => ({ bands: s.bands ?? null, sharp: s.sharp ?? null, angle: s.angle ?? null, error: s.error ?? null })
