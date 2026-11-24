@@ -63,13 +63,27 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
   - Cranking a slider must make the picture mostly that color, near its
     swatch, in every mood.
   - Black backgrounds don't count toward any color.
+  - The sliders move in 5% steps in every pack, and every percentage they
+    set is a multiple of 5 (stakeholders, 2026-11-23: "Can we round out
+    these numbers and lock them simple numbers like maybe 5, 20, 50,
+    ...?"; owner, 2026-11-24, who chose 5% steps with round default
+    mixes). They replace the steps the owner asked for on 2026-11-11
+    ("segmented. so in 25% increments", "or 20 if there are 5 colors"),
+    which were 25% in Primary and Bold and 20% in Elemental and
+    Atmospheric. Each color that is on keeps 5% or more and goes up to
+    90%, or less while more colors are on, since each of them keeps its
+    5%. A link without `mix=` opens on the default mix, so links made
+    before 2026-11-24 without one show the new defaults. A link with
+    `mix=` keeps its own percentages, even ones that aren't multiples of
+    5, until a slider moves. The sliders show DialKit's marks every 10%.
   - One color at 100% was tried and taken out on 2026-11-17. At 2:27 PM
     the owner asked for it ("can we make it so you can 100% of one color
     and its just mixed with white?"), and at 4:39 PM, after seeing every
     color at 100% with white, he said "mmm i dont like just one color".
-    The sliders stop one step short of 100% again, as before. The change
-    is saved in `artifacts/color-100/one-color.patch` (with
-    `stageSolo.ts` beside it) in case he asks for it again.
+    The sliders stop short of 100% again, as before (at 90% at most
+    since 2026-11-24). The change is saved in
+    `artifacts/color-100/one-color.patch` (with `stageSolo.ts` beside it)
+    in case he asks for it again.
   - On 2026-11-11 at 6:03 PM the owner had the color stage rolled back to
     the 2:36 PM version (28a0ebd2), which he had said "feels more inline
     with expected behavior". The later versions broke the gradient
@@ -203,10 +217,14 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
     toggle is asked for too). The picture must show those percentages,
     and the design stays the same. Contour shows more of the pack's
     colors, where light would naturally put them. By default Meta Blue
-    is at least half of the picture (50%) and the pack's other colors
-    share the rest evenly (owner, 2026-11-09, 10:03 PM). Colors come
-    first: every picture shows all of its pack's colors before the
-    control goes into the panel (owner, 10:01 PM). Meta Blue is never
+    is at least half of the picture and the pack's other colors share
+    the rest evenly in 5% steps: Meta Blue 50% with White and Near-black
+    at 25% each in Primary, 55% with 15% each in Bold, and 60% with 10%
+    each in Elemental and Atmospheric (owner, 2026-11-24). From
+    2026-11-09, 10:03 PM until then it was Meta Blue 50% and the other
+    colors even (owner). Colors come first: every picture shows all of
+    its pack's colors before the control goes into the panel (owner,
+    2026-11-09, 10:01 PM). Meta Blue is never
     just a solid field behind the other colors: it carries light, with
     its own glow and gradients, and the other colors don't take all the
     attention (owner, 10:05 PM).
