@@ -82,16 +82,16 @@ interface LayoutDef {
   wash?: boolean
 }
 
-// Large crops: the outline crosses the frame and the face it lights takes a real share of it.
+// Large crops: the outline crosses the frame and the face it lights takes a real share of it. Every layout is a crop of
+// the Meta logo (owner, 2026-11-24: "lets cut the rounded rectangle squares and make sure the rest of the shapes are
+// using the meta logo"). Horizon and Wash crop so tight on a loop's outer curve that it reads as a horizon line.
 const LAYOUTS: readonly LayoutDef[] = [
   { name: 'Arch', kind: 'logo', feature: 'rightTop', size: 4.2, rotate: 0, target: [0.1, -0.05], hotAt: 0.5, slide: [0.1, 0.01] },
   { name: 'Loop end', kind: 'logo', feature: 'rightEnd', size: 3.4, rotate: 0, target: [0.1, 0.05], hotAt: 0.45, tall: 1.4, slide: [0.01, 0.12] },
   { name: 'Bend', kind: 'logo', feature: 'rightBottom', size: 4.4, rotate: -25, target: [-0.15, 0.2], hotAt: 0.5, slide: [0.1, -0.01] },
-  { name: 'Corner', kind: 'roundedSquare', size: 2.4, radius: 0.6, rotate: -12, target: [0.3, -0.2], hotAt: 0.5 },
   { name: 'Ribbon', kind: 'logo', feature: 'ribbon', size: 4.6, rotate: -30, target: [0, 0.05], hotAt: 0.5, slide: [0.08, 0.04] },
-  { name: 'Close', kind: 'roundedSquare', size: 1.6, radius: 0.8, rotate: 72, target: [-0.2, 0.2], hotAt: 0.5, blur: 3.2, fill: 2.6 },
-  { name: 'Horizon', kind: 'ring', size: 5, rotate: 0, target: [0, 0.3], hotAt: 0.5, blur: 1.4, fill: 1.6, outside: true, rays: true, turn: 0.3 },
-  { name: 'Wash', kind: 'ring', size: 3.4, rotate: 0, target: [-0.1, -0.1], tallTarget: [-0.1, 0], hotAt: 0.5, tall: 1.2, blur: 3, fill: 3.4, soft: true, outside: true, wash: true },
+  { name: 'Horizon', kind: 'logo', feature: 'rightTop', size: 6, rotate: 0, target: [0, 0.3], hotAt: 0.5, blur: 1.4, fill: 1.6, outside: true, rays: true, turn: 0.3, slide: [0.03, 0] },
+  { name: 'Wash', kind: 'logo', feature: 'rightEnd', size: 6, rotate: 30, target: [-0.1, -0.1], tallTarget: [-0.1, 0], hotAt: 0.5, tall: 1.2, blur: 3, fill: 3.4, soft: true, outside: true, wash: true, slide: [0, 0.03] },
 ]
 
 /** The shapes in the order the panel shows them; a seed's shape is `shapeOfSeed`. */
@@ -174,20 +174,27 @@ const RECENTRE_FROM = 0.15
 const RECENTRE_MAX = 0.3
 
 /**
- * The layout of each of nine seeds in turn. The sixth was Halo, separate rings that the owner removed (2026-11-11,
- * "dont think we need this one"); its seeds draw another layout, and every other seed keeps its layout and design.
+ * The layout of each of nine seeds in turn. Free slots (null) draw a layout picked by freedLayout. The sixth was Halo,
+ * separate rings that the owner removed (2026-11-11, "dont think we need this one"); the fourth and seventh were the
+ * rounded squares Corner and Close, which the owner cut (2026-11-24). Their seeds draw another layout, and every other
+ * seed keeps its layout and design.
  */
-const SEED_SLOTS: readonly (number | null)[] = [0, 1, 2, 3, 4, null, 5, 6, 7]
+const SEED_SLOTS: readonly (number | null)[] = [0, 1, 2, null, 3, null, null, 4, 5]
+
+/** The layouts a free slot picks from: the crops lit along their own edge, not the horizon or the wash. */
+const FREE_CHOICES = LAYOUTS.map((_, i) => i).filter((i) => !LAYOUTS[i].outside)
 
 /**
- * A seed in a free slot: a seeded pick among the logo layouts that the seed before and after it don't show, turned a
- * quarter turn either way, so its crop shows the outline from another side than the seeds already showing that layout
- * and is not a moved copy of them. A rounded square's corner or a ring looks the same turned, so those are left out.
+ * A seed in a free slot: a seeded pick among the crops that the seed before and after it don't show, turned a quarter
+ * turn either way, so its crop shows the outline from another side than the seeds already showing that layout and is
+ * not a moved copy of them. A free slot right after another free slot also leaves out the layout that seed picked.
  */
 function freedLayout(s: number, slot: number): { layout: number; turn: number } {
   const n = SEED_SLOTS.length
-  const neighbours = [SEED_SLOTS[(slot + n - 1) % n], SEED_SLOTS[(slot + 1) % n]]
-  const choices = LAYOUTS.map((_, i) => i).filter((i) => LAYOUTS[i].kind === 'logo' && !neighbours.includes(i))
+  const before = (slot + n - 1) % n
+  const left = SEED_SLOTS[before] ?? (before < slot ? freedLayout(s - 1, before).layout : null)
+  const neighbours = [left, SEED_SLOTS[(slot + 1) % n]]
+  const choices = FREE_CHOICES.filter((i) => !neighbours.includes(i))
   const rand = seededRandom(s, 6151)
   const layout = choices[Math.min(choices.length - 1, Math.floor(rand() * choices.length))]
   return { layout, turn: rand() < 0.5 ? -90 : 90 }

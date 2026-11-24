@@ -171,8 +171,25 @@ describe('contour.merged', () => {
     }
   })
 
+  it('draws a crop of the Meta logo at every seed, in every format', () => {
+    for (const aspect of [16 / 9, 9 / 16, 1, 4 / 5])
+      for (let seed = 1; seed <= 100; seed++) {
+        const params = composeMerged({ colors: LISTS[0], controls: CONTROLS, seed, aspect }).params
+        expect(MERGED_SHAPE_KINDS[Math.round(params.shape as number) - 1], `seed ${seed} at ${aspect.toFixed(3)}`).toBe('logo')
+      }
+  })
+
+  it('has no rounded squares; their seeds show another layout, never the one the seed before or after shows', () => {
+    expect(MERGED_SHAPES).not.toContain('Corner')
+    expect(MERGED_SHAPES).not.toContain('Close')
+    for (const first of [4, 7])
+      for (let seed = first; seed <= 600; seed += 9) {
+        expect([shapeOfSeed(seed - 1), shapeOfSeed(seed + 1)], `seed ${seed}`).not.toContain(shapeOfSeed(seed))
+      }
+  })
+
   it('names its shapes and moves a seed to another shape keeping its place among that shape’s seeds', () => {
-    expect(MERGED_SHAPES).toHaveLength(8)
+    expect(MERGED_SHAPES).toHaveLength(6)
     for (let seed = 1; seed <= 100; seed++) {
       for (let shape = 0; shape < MERGED_SHAPES.length; shape++) {
         const moved = seedWithShape(seed, shape)
