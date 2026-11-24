@@ -26,7 +26,8 @@ const FORMATS = { '16x9': [16, 9], '9x16': [9, 16], '1x1': [1, 1], '4x5': [4, 5]
 const RENDER_LONG = 320
 const META_BLUE = '#0064E0'
 // A picture is off its set shares when a pack color's share of the pack colors it shows is more than this far from
-// the share set for it: half of the smallest slider step (20% in the five-color packs; SHARED, Wed 8:40 AM).
+// the share set for it: 10 points, two steps of the 5% sliders. It was set at half of the smallest slider step when the
+// five-color packs moved in 20% steps (SHARED, Wed 8:40 AM) and kept when every pack moved to 5% steps (2026-11-24).
 const SET_TOLERANCE = 0.1
 
 const args = parseArgs()
@@ -35,7 +36,8 @@ if (mixSetCode !== null) process.exit(mixSetCode)
 const stamp = new Date().toTimeString().slice(0, 8).replace(/:/g, '')
 const outDir = path.resolve(typeof args.out === 'string' ? args.out : path.join('artifacts', 'color-shares', stamp))
 
-// The asked shares at the default mix (owner, 2026-11-09 10:03 PM): Meta Blue 50%, the other pack colors even.
+// The asked shares with the stage off, where the looks take no mix: Meta Blue 50% and the other pack colors even, the
+// default mix from 2026-11-09 10:03 PM (owner) until 2026-11-24.
 function defaultAsked(pack) {
   const others = pack.colors.filter((c) => c.hex.toUpperCase() !== META_BLUE)
   return Object.fromEntries(pack.colors.map((c) => [c.name, c.hex.toUpperCase() === META_BLUE ? 0.5 : 0.5 / others.length]))
@@ -255,7 +257,7 @@ async function looksRun(harness, rulesById, getPack) {
 // Per look, pack, format and view: the median share of each entry over the seeds (with its range), next to the
 // asked shares, and the seeds flagged.
 function summaryOf(frames, looks, formats, views, seeds, getPack, rulesById, mixName, seconds) {
-  const source = mixName ? `${stageText(true, mixName)}; asked: that mix's shares` : `${stageText(false)} (the look in each pack); asked: the default mix, Meta Blue 50% and the other pack colors even`
+  const source = mixName ? `${stageText(true, mixName)}; asked: that mix's shares` : `${stageText(false)} (the look in each pack); asked: Meta Blue 50% and the other pack colors even (the default mix before 2026-11-24)`
   const lines = ['# Color shares', '', `${source[0].toUpperCase()}${source.slice(1)}.`, '', `Seeds ${seeds[0]}-${seeds.at(-1)}; ${formats.map((f) => f.replace('x', ':')).join(' and ')}; ${views.join(', ')}; ${frames.length} frames in ${seconds} s. Each cell: the median share of the visibly lit pixels (Oklab L ${READ.visible} and up) over the seeds, with the lowest and highest in brackets.${!mixName || mixName === 'default' ? ' Flagged: Meta Blue under 45% or a pack color under 5%.' : ''}`, '']
   const median = (v) => [...v].sort((a, b) => a - b)[Math.floor((v.length - 1) / 2)]
   for (const look of looks) {
@@ -306,7 +308,7 @@ function summaryOf(frames, looks, formats, views, seeds, getPack, rulesById, mix
   lines.push(
     '## Against the set shares',
     '',
-    `Each picture's error: the largest gap, over the pack colors, between a color's share of the pack colors the picture shows and the share set for it. Off: more than ${Math.round(100 * SET_TOLERANCE)} points, half of the smallest slider step (20% in the five-color packs), where a picture reads closer to the next step than to its own.`,
+    `Each picture's error: the largest gap, over the pack colors, between a color's share of the pack colors the picture shows and the share set for it. Off: more than ${Math.round(100 * SET_TOLERANCE)} points, two steps of the 5% sliders (the limit was half a slider step when the five-color packs moved in 20% steps, and was kept).`,
     '',
     '| Look | Pack | Median error | Worst | Off |',
     '| --- | --- | --- | --- | --- |',
