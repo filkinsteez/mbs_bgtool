@@ -24,7 +24,7 @@ describe("a run of changes to one color's slider", () => {
         let run: MixRun | null = null
         let mix = start
         for (const value of [0.2, 0.4, 0.6, 0.8, 0.25, 0.5, 0.75, 0, 0.4]) {
-          ;({ mix, run } = runStep(pack, run, mix, index, value, true))
+          ;({ mix, run } = runStep(pack, run, mix, index, value))
           if (key(mix) !== key(start)) expect(near.has(key(mix)), `${pack.id} ${pack.colors[index].name} ${value}`).toBe(true)
         }
       }
@@ -36,18 +36,18 @@ describe("a run of changes to one color's slider", () => {
     let run: MixRun | null = null
     let mix = defaultMix(elemental)
     for (const [index, value] of [[1, 0.2], [2, 0.4], [1, 0.6], [4, 0.2]] as const) {
-      ;({ mix, run } = runStep(elemental, run, mix, index, value, true))
+      ;({ mix, run } = runStep(elemental, run, mix, index, value))
       expect(linkMix(elemental, mix), formatMix(elemental, mix) ?? 'default').toEqual(mix)
     }
   })
 
   it('starts again from the mix on screen for another color or a mix changed elsewhere', () => {
     const bold = getPack('bold')
-    const first = runStep(bold, null, defaultMix(bold), 1, 0.25, true)
-    const other = runStep(bold, first.run, first.mix, 2, 0.25, true)
+    const first = runStep(bold, null, defaultMix(bold), 1, 0.25)
+    const other = runStep(bold, first.run, first.mix, 2, 0.25)
     expect(other.run.from).toBe(first.mix)
     const elsewhere = linkMix(bold, setShare(bold, first.mix, 3, 0.5))
-    expect(runStep(bold, first.run, elsewhere, 1, 0.5, true).run.from).toBe(elsewhere)
+    expect(runStep(bold, first.run, elsewhere, 1, 0.5).run.from).toBe(elsewhere)
   })
 })
 
@@ -71,19 +71,30 @@ describe('the color percentages control', () => {
     }
   })
 
-  it("marks its pack's steps with DialKit's own marks: quarters in Bold, fifths in the five-color packs", () => {
+  it("moves in steps of 5%, with DialKit's own marks every 10%", () => {
     const marks = (pack: ColorPack) => all(markup(pack, defaultMix(pack)), /class="dialkit-slider-hashmark" style="left:([\d.]+)%"/g).map((left) => Math.round(Number(left)))
-    expect(marks(getPack('bold'))).toEqual(Array.from({ length: 4 }, () => [25, 50, 75]).flat())
-    expect(marks(getPack('elemental'))).toEqual(Array.from({ length: 5 }, () => [20, 40, 60, 80]).flat())
-    expect(marks(getPack('atmospheric'))).toEqual(Array.from({ length: 5 }, () => [20, 40, 60, 80]).flat())
+    for (const pack of PACKS) expect(marks(pack), pack.id).toEqual(Array.from({ length: pack.colors.length }, () => [10, 20, 30, 40, 50, 60, 70, 80, 90]).flat())
   })
 
-  it("shows a five-color pack's default Meta Blue at 50%, between the 40 and 60% marks", () => {
+  it("shows a five-color pack's default Meta Blue at 60%", () => {
     const elemental = getPack('elemental')
     const html = markup(elemental, defaultMix(elemental))
     const row = HUE_ORDER.elemental.indexOf('Meta Blue')
-    expect(values(html)[row]).toBe(50)
-    expect(all(html, /class="dialkit-slider-fill" style="width:([\d.]+)%"/g).map(Number)[row]).toBe(50)
+    expect(values(html)[row]).toBe(60)
+    expect(all(html, /class="dialkit-slider-fill" style="width:([\d.]+)%"/g).map(Number)[row]).toBe(60)
+  })
+
+  it('gives every color a multiple of 5 after a run of slider moves, adding up to 100', () => {
+    for (const pack of PACKS) {
+      let run: MixRun | null = null
+      let mix = defaultMix(pack)
+      for (const [row, value] of [[0, 0.33], [1, 0.71], [1, 0.12], [2, 0.48], [0, 0.07]] as const) {
+        ;({ mix, run } = runStep(pack, run, mix, hueOrder(pack)[row], value))
+        const percents = mixPercents(pack, mix)
+        expect(percents.every((p) => p % 5 === 0), `${pack.id} ${percents.join(',')}`).toBe(true)
+        expect(percents.reduce((a, b) => a + b, 0)).toBe(100)
+      }
+    }
   })
 
   it('draws a color at 0% as off', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { getPack } from '@/light'
-import { defaultMix, mixFromShares, mixPercents, setShare } from '@/light/color/mix'
+import { defaultMix, mixFromShares, mixPercents, setStep } from '@/light/color/mix'
 import {
   customMix,
   DEFAULT_STATE,
@@ -113,7 +113,7 @@ describe('the color mix in the URL', () => {
     expect(plain.mix).toEqual(defaultMix(bold))
     expect(parseQuery({ pack: 'elemental' }).mix).toEqual(defaultMix(elemental))
     expect(toQuery(plain)).toBe('mood=sunset&look=merged&pack=bold&seed=1&format=16x9')
-    expect(new URLSearchParams(toQuery({ ...plain, mix: setShare(bold, defaultMix(bold), 1, 0.25) })).get('mix')).toBe('meta-blue:45,cyan:25,yellow:15,orange-red:15')
+    expect(new URLSearchParams(toQuery({ ...plain, mix: setStep(bold, defaultMix(bold), 1, 0.25) })).get('mix')).toBe('meta-blue:45,cyan:25,yellow:15,orange-red:15')
   })
 
   it('round-trips a mix by color name after the pack, with its commas and colons as they are', () => {

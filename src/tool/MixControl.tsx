@@ -1,7 +1,7 @@
 import { Slider } from 'dialkit'
 import { useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent } from 'react'
 import type { ColorPack } from '@/light'
-import { isColorOn, linkMix, mixPercents, mixStep, setShare, setStep, stepForKey, stepRange, type ColorMix } from '@/light/color/mix'
+import { isColorOn, linkMix, MIX_STEP, mixPercents, setStep, stepForKey, stepRange, type ColorMix } from '@/light/color/mix'
 import { hueOrder } from '@/light/color/packs'
 
 /** A run of changes to one color: the mix it started from and the last mix it set. */
@@ -14,14 +14,14 @@ export interface MixRun {
 const sameMix = (a: ColorMix, b: ColorMix) => a.shares.length === b.shares.length && a.shares.every((share, i) => Math.abs(share - b.shares[i]) < 1e-9)
 
 /**
- * The mix that color `index` at `value` gives (on the pack's nearest step with `snap`), in the link's whole percents,
- * set from the mix the run of changes to that color started from: so each step of a drag or of keys lands on a mix
- * the preview solved ahead of time (neighbourMixes) and the rounding to whole percents doesn't build up. A change to
- * another color, or a mix changed from elsewhere, starts a new run.
+ * The mix that color `index` at the step nearest `value` gives, every color on whole steps, set from the mix the run of
+ * changes to that color started from: so each step of a drag or of keys lands on a mix the preview solved ahead of
+ * time (neighbourMixes) and the rounding to whole steps doesn't build up. A change to another color, or a mix changed
+ * from elsewhere, starts a new run.
  */
-export function runStep(pack: ColorPack, run: MixRun | null, mix: ColorMix, index: number, value: number, snap: boolean): { mix: ColorMix; run: MixRun } {
+export function runStep(pack: ColorPack, run: MixRun | null, mix: ColorMix, index: number, value: number): { mix: ColorMix; run: MixRun } {
   const from = run && run.index === index && sameMix(run.last, mix) ? run.from : mix
-  const next = linkMix(pack, snap ? setStep(pack, from, index, value) : setShare(pack, from, index, value))
+  const next = linkMix(pack, setStep(pack, from, index, value))
   return { mix: next, run: { index, from, last: next } }
 }
 
@@ -35,11 +35,10 @@ interface MixControlProps {
 
 /**
  * The color percentages in step 1: one DialKit slider per pack color in hue order, labeled with the color's name and
- * swatch, from 0 to 100% in its pack's step (MIX_STEPS: a quarter in Bold, a fifth in the five-color packs), with its
- * share in whole percents. A drag, a click or an arrow key sets the color to a step; the others share the rest in their
- * ratios, so the percents always add up to 100, and a color the user hasn't set may sit between steps (Meta Blue's
- * default 50% in a five-color pack). Every mix it sets is in the link's whole percents (runStep). 0% is off; at least
- * two colors stay on, so the last two stop one step above it.
+ * swatch, from 0 to 100% in steps of 5% (MIX_STEP), with its share in whole percents. A drag, a click or an arrow key
+ * sets the color to a step; the others share the rest in their ratios, rounded to whole steps, so every percentage is a
+ * multiple of 5 and they always add up to 100 (runStep). An old link's mix may sit between steps until a slider moves.
+ * 0% is off; at least two colors stay on, so the last two stop a step or more above it.
  */
 export function MixControl({ pack, mix, onChange, onDragging }: MixControlProps) {
   const rowsRef = useRef<HTMLDivElement>(null)
@@ -47,10 +46,10 @@ export function MixControl({ pack, mix, onChange, onDragging }: MixControlProps)
   const runRef = useRef<MixRun | null>(null)
   const percents = mixPercents(pack, mix)
   const order = hueOrder(pack)
-  const step = Math.round(mixStep(pack) * 100)
+  const step = Math.round(MIX_STEP * 100)
 
-  function setColor(index: number, value: number, snap: boolean) {
-    const { mix: next, run } = runStep(pack, runRef.current, mix, index, value, snap)
+  function setColor(index: number, value: number) {
+    const { mix: next, run } = runStep(pack, runRef.current, mix, index, value)
     runRef.current = run
     if (!sameMix(next, mix)) onChange(next)
   }
@@ -66,7 +65,7 @@ export function MixControl({ pack, mix, onChange, onDragging }: MixControlProps)
     const next = stepForKey(pack, mix, index, event.key)
     if (next === null) return
     event.preventDefault()
-    setColor(index, next, false)
+    setColor(index, next)
   }
 
   // DialKit's sliders take no focus or keys of their own; as usePanelAccess does for the panel's other sliders, each
@@ -103,7 +102,7 @@ export function MixControl({ pack, mix, onChange, onDragging }: MixControlProps)
             onPointerCancel={() => dragging(false)}
             onLostPointerCapture={() => dragging(false)}
           >
-            <Slider label={color.name} value={percents[index]} min={0} max={100} step={step} onChange={(value) => setColor(index, value / 100, true)} />
+            <Slider label={color.name} value={percents[index]} min={0} max={100} step={step} onChange={(value) => setColor(index, value / 100)} />
           </div>
         )
       })}
