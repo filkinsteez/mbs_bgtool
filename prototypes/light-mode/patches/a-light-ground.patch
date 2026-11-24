@@ -1,0 +1,173 @@
+diff --git a/src/light/color/stage.ts b/src/light/color/stage.ts
+index 6c9675c5..e087aa59 100644
+--- a/src/light/color/stage.ts
++++ b/src/light/color/stage.ts
+@@ -11,7 +11,7 @@ import { isRecipeId, type ColorMixSettings, type LensSettings, type RecipeContex
+ import { defaultMix, META_BLUE_HEX, mixFromShares, type ColorMix } from './mix'
+ import { linearToOklab, oklchToLinear } from './oklab'
+ import { getPack, hueOrder, isPackId, type ColorPack, type PackId } from './packs'
+-import { rampFor, rampSteps } from './ramps'
++import { rampFor, rampLinear, rampSteps } from './ramps'
+ import { bandShares, brightEndFirst, carriedShares, type CarryWay } from './stageCarry'
+ import { hexToLinear } from './srgb'
+ import { COLOR_STAGE_GLSL } from './stageGlsl'
+@@ -245,6 +245,39 @@ export function darkMeetingLines(grid: StageGrid, shares: readonly Float32Array[
+   return blurGrid(out, w, h, DARK_LINE_SOFT).map((v) => Math.min(1, DARK_LINE_GAIN * v))
+ }
+ 
++/** Prototype (light mode): the pack's light ground, Ice in Atmospheric and White in the other packs. */
++export function groundHex(pack: ColorPack): string {
++  return pack.colors.find((c) => c.name === 'Ice')?.hex ?? '#FFFFFF'
++}
++
++/**
++ * Prototype (light mode): the ground in linear light at a level: black at 0, the light ground's hex at 1, and between
++ * them the light ground's own shade (its ramp) at that share of its lightness.
++ */
++export function groundColor(pack: ColorPack, level: number): [number, number, number] {
++  const hex = groundHex(pack)
++  if (level <= 0) return [0, 0, 0]
++  if (level >= 1) return hexToLinear(hex)
++  const ramp = rampFor(hex, pack.id)
++  const own = linearToOklab(hexToLinear(hex))[0]
++  return ramp ? rampLinear(ramp, level * own) : (hexToLinear(hex).map((v) => v * level ** 3) as [number, number, number])
++}
++
++/** Prototype (light mode): the shader's ground and each color's own luminance. */
++function lightModeUniforms(pack: ColorPack, settings: ColorMixSettings, colors: readonly StageColor[]): UniformMap {
++  const luminance = (c: readonly number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
++  const ground = Math.min(1, Math.max(0, settings.ground ?? 0))
++  const nominal = new Float32Array(5).fill(1)
++  colors.slice(0, 5).forEach((c, k) => (nominal[k] = luminance(hexToLinear(c.hex))))
++  return {
++    uMixGround: ground,
++    uMixGroundColor: groundColor(pack, ground),
++    uMixNominal: nominal,
++    uMixFade: settings.fade ?? 1,
++    uMixFadeCurve: Math.max(0.05, settings.fadeCurve ?? 0.5),
++  }
++}
++
+ function smoothRange(v: number, [lo, hi]: readonly [number, number]): number {
+   const t = Math.min(1, Math.max(0, (v - lo) / (hi - lo)))
+   return t * t * (3 - 2 * t)
+@@ -493,7 +526,7 @@ export function prepareColorStage(input: ColorStageInput): PreparedColorStage |
+   return {
+     chunk: COLOR_STAGE_GLSL,
+     // The engine's glow reads the colors' dim paths with these, so a glow fades through the same colors as its light.
+-    uniforms: { ...stageUniforms(solved), uMixBridgeSize: [grid.width, grid.height], ...glowDimUniforms(stageDimPaths(solved.colors)) },
++    uniforms: { ...stageUniforms(solved), uMixBridgeSize: [grid.width, grid.height], ...glowDimUniforms(stageDimPaths(solved.colors)), ...lightModeUniforms(pack, input.settings, solved.colors) },
+     textures,
+     release() {
+       for (const target of Object.values(textures)) input.gpu.release(target)
+diff --git a/src/light/color/stageGlsl.ts b/src/light/color/stageGlsl.ts
+index e326964f..e63b7ab6 100644
+--- a/src/light/color/stageGlsl.ts
++++ b/src/light/color/stageGlsl.ts
+@@ -46,6 +46,16 @@ uniform float uMixBridge;
+ uniform float uMixNarrow;
+ uniform float uMixSoft;
+ uniform vec2 uMixBridgeSize;
++// Prototype (light mode, ColorMixSettings.ground): the ground's level and its color at that level (linear), and each
++// color's own luminance (its hex's).
++uniform float uMixGround;
++uniform vec3 uMixGroundColor;
++uniform float uMixNominal[5];
++// Prototype: 1 the colors fade into the ground through their own paler shades (their ramps), 0 as a plain mix with it.
++uniform float uMixFade;
++// Prototype: how a color's light below its own counts toward covering the ground, as (light / own) to this power; under
++// 1 a dim glow keeps a pale tint of its color instead of fading into the ground.
++uniform float uMixFadeCurve;
+ 
+ const int MIX_RAMP_STEPS = 32;
+ 
+@@ -70,6 +80,18 @@ vec3 mixBridgeAt(vec2 uv) {
+   return sum;
+ }
+ 
++// Prototype (light mode, uMixFade 0): the light c (exposed) over the ground. Each color covers the ground as far as its
++// light reaches its own hex's luminance (w: the colors' shares here), so where its light is weaker the ground shows
++// through, as a light drawn over the ground.
++vec3 mixLightOver(vec3 c, float w[5], float yE) {
++  float cover = 0.0;
++  for (int k = 0; k < 5; k++) {
++    if (k >= uMixCount) continue;
++    cover += w[k] * clamp(yE / max(uMixNominal[k], 1e-6), 0.0, 1.0);
++  }
++  return c + (1.0 - cover) * uMixGroundColor;
++}
++
+ float mixFieldValue(int index, vec4 a, vec4 b) {
+   vec4 src = index < 4 ? a : b;
+   int c = index < 4 ? index : index - 4;
+@@ -171,10 +193,29 @@ vec3 mixNeighbours(vec3 plain, vec3 c[5], vec2 hs[5], float q[5]) {
+   return mix(plainUnit, polar / max(dot(polar, LUMA), 1e-6), clamp(close / max(pairs, 1e-12), 0.0, 1.0));
+ }
+ 
++// Prototype (light mode, uMixFade 1): where a color's light is weaker than its own (its hex's luminance), it rises
++// toward the ground's light instead, and the color shows its own shade at that light (its ramp), so it fades into the
++// ground through paler shades of itself; the last of the way takes the ground's color. Each color's part of the pixel
++// (w: its share) changes alone, so a color at or above its own light keeps today's look.
++vec3 mixLightShades(vec3 c, float w[5], float yE, float L, float near[5]) {
++  float yG = dot(uMixGroundColor, LUMA);
++  for (int k = 0; k < 5; k++) {
++    if (k >= uMixCount || w[k] <= 0.0) continue;
++    float t = clamp(yE / max(uMixNominal[k], 1e-6), 0.0, 1.0);
++    if (t >= 1.0) continue;
++    t = pow(t, uMixFadeCurve);
++    float yk = mix(yG, uMixNominal[k], t);
++    vec3 lifted = mix(mixColorAt(k, pow(max(yk, 0.0), 1.0 / 3.0), yk, near[k]) * yk, uMixGroundColor, (1.0 - t) * (1.0 - t));
++    c += w[k] * (lifted - mixColorAt(k, L, yE, near[k]) * yE);
++  }
++  return c;
++}
++
+ vec3 colorStage(vec2 uv, vec3 radiance) {
+   vec3 rad = max(radiance, vec3(0.0));
+   float y = dot(rad, LUMA);
+-  if (uMixCount <= 0 || y <= 1e-8) return radiance;
++  if (uMixCount <= 0) return radiance;
++  if (y <= 1e-8) return uMixGround > 0.0 ? uMixGroundColor / uExposureScale : radiance;
+   float yE = y * uExposureScale;
+   vec4 fa = sampleSmooth4(uMixFieldsA, uv);
+   vec4 fb = sampleSmooth4(uMixFieldsB, uv);
+@@ -359,6 +400,15 @@ vec3 colorStage(vec2 uv, vec3 radiance) {
+   if (uMixSoft > 0.5) m = mix(vec3(1.0), m / max(dot(m, LUMA), 1e-6), smoothstep(${NEAR_BLACK[0].toFixed(4)}, ${NEAR_BLACK[1].toFixed(4)}, pow(yE, 1.0 / 3.0)));
++  if (uMixGround > 0.0) {
++    // Prototype (light mode): the light as drawn below, over the ground.
++    vec3 drawn = m / max(dot(m, LUMA), 1e-6) * y * meetBridgeLight(yE, rise) / max(yE, 1e-8) * yDark / max(yE, 1e-8);
++    float w[5];
++    for (int k = 0; k < 5; k++) w[k] = k < uMixCount ? qk[k] / max(s2, 1e-6) : 0.0;
++    vec3 c = drawn * uExposureScale;
++    c = uMixFade > 0.5 ? mixLightShades(c, w, yE, L, near) : mixLightOver(c, w, yE);
++    return c / uExposureScale;
++  }
+   // The design's luminance, whatever the colors and the mix, so the light and dark layout never moves; only a meeting
+   // line's light rises (in light) or dims (in dim light).
+   return m / max(dot(m, LUMA), 1e-6) * y * meetBridgeLight(yE, rise) / max(yE, 1e-8) * yDark / max(yE, 1e-8);
+ }
+ `
+diff --git a/src/light/scene.ts b/src/light/scene.ts
+index be1c800b..12799271 100644
+--- a/src/light/scene.ts
++++ b/src/light/scene.ts
+@@ -249,6 +249,19 @@ export const OUTPUT_NUMBERS: readonly NumericSetting<NumericKeys<OutputSettings>
+ export interface ColorMixSettings {
+   pack: PackId
+   shares: readonly number[]
++  /**
++   * Prototype (light mode): the ground under the light, 0 (black, as today) to 1 (the pack's White or Ice). Where a
++   * color's light is weaker than its own hex's, the color fades into the ground instead of into the dark; at or above
++   * it nothing changes. Between 0 and 1 the ground is White's or Ice's shade at that share of its lightness.
++   */
++  ground?: number
++  /** Prototype (light mode): 1 (the default) the colors fade into the ground through their own paler shades, 0 as a plain mix with it. */
++  fade?: number
++  /**
++   * Prototype (light mode): a color's light below its own covers the ground as (light / own) to this power; 0.5 by
++   * default, so a dim glow keeps a pale tint of its color.
++   */
++  fadeCurve?: number
+ }
+ 
+ export interface Scene {

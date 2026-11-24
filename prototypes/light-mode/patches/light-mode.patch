@@ -1,0 +1,327 @@
+diff --git a/src/light/color/stage.ts b/src/light/color/stage.ts
+index 6c9675c5..7d37d84b 100644
+--- a/src/light/color/stage.ts
++++ b/src/light/color/stage.ts
+@@ -11,7 +11,7 @@ import { isRecipeId, type ColorMixSettings, type LensSettings, type RecipeContex
+ import { defaultMix, META_BLUE_HEX, mixFromShares, type ColorMix } from './mix'
+ import { linearToOklab, oklchToLinear } from './oklab'
+ import { getPack, hueOrder, isPackId, type ColorPack, type PackId } from './packs'
+-import { rampFor, rampSteps } from './ramps'
++import { rampFor, rampLinear, rampSteps } from './ramps'
+ import { bandShares, brightEndFirst, carriedShares, type CarryWay } from './stageCarry'
+ import { hexToLinear } from './srgb'
+ import { COLOR_STAGE_GLSL } from './stageGlsl'
+@@ -87,6 +87,8 @@ interface Solved {
+   darkBridge: Float32Array
+   /** Where a bright meeting's light lifts to at least the lighter color's (meetingLift); 0 elsewhere. */
+   lift: Float32Array
++  /** Prototype (light mode): where any two colors' areas meet (meetingSeams); 0 elsewhere. */
++  seams: Float32Array
+ }
+ 
+ /**
+@@ -245,6 +247,63 @@ export function darkMeetingLines(grid: StageGrid, shares: readonly Float32Array[
+   return blurGrid(out, w, h, DARK_LINE_SOFT).map((v) => Math.min(1, DARK_LINE_GAIN * v))
+ }
+ 
++/** Prototype (light mode): how closely a seam follows its two colors' even split, its blur (grid cells) and gain. */
++const SEAM_POWER = 1
++const SEAM_SOFT = 1
++const SEAM_GAIN = 1.5
++
++/**
++ * Prototype (light mode): where the areas of any two colors that are on meet, near hues or far, by the same test as
++ * meetingLines (their shares trade places quickly and each holds its own side), so a broad overlap of two colors is
++ * not a meeting. The shader passes the color there through White, Ice or Near-black (ColorMixSettings.meet).
++ */
++export function meetingSeams(grid: StageGrid, shares: readonly Float32Array[], colors: readonly StageColor[]): Float32Array {
++  const { width: w, height: h } = grid
++  let every = 0
++  for (let a = 0; a < Math.min(5, colors.length); a++) for (let c = a + 1; c < Math.min(5, colors.length); c++) every |= 1 << (a * 5 + c)
++  const out = farMeetings(grid, shares, colors, () => true, new Float32Array(w * h).fill(SEAM_POWER), () => 1, every)
++  return blurGrid(out, w, h, SEAM_SOFT).map((v) => Math.min(1, SEAM_GAIN * v))
++}
++
++const NEAR_BLACK_HEX = '#1C2B33'
++
++/** Prototype (light mode): the pack's light ground, Ice in Atmospheric and White in the other packs. */
++export function groundHex(pack: ColorPack): string {
++  return pack.colors.find((c) => c.name === 'Ice')?.hex ?? '#FFFFFF'
++}
++
++/**
++ * Prototype (light mode): the ground in linear light at a level: black at 0, the light ground's hex at 1, and between
++ * them the light ground's own shade (its ramp) at that share of its lightness.
++ */
++export function groundColor(pack: ColorPack, level: number): [number, number, number] {
++  const hex = groundHex(pack)
++  if (level <= 0) return [0, 0, 0]
++  if (level >= 1) return hexToLinear(hex)
++  const ramp = rampFor(hex, pack.id)
++  const own = linearToOklab(hexToLinear(hex))[0]
++  return ramp ? rampLinear(ramp, level * own) : (hexToLinear(hex).map((v) => v * level ** 3) as [number, number, number])
++}
++
++/** Prototype (light mode): the shader's ground, meeting colors and each color's own luminance. */
++function lightModeUniforms(pack: ColorPack, settings: ColorMixSettings, colors: readonly StageColor[]): UniformMap {
++  const luminance = (c: readonly number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
++  const ground = Math.min(1, Math.max(0, settings.ground ?? 0))
++  const nominal = new Float32Array(5).fill(1)
++  colors.slice(0, 5).forEach((c, k) => (nominal[k] = luminance(hexToLinear(c.hex))))
++  return {
++    uMixGround: ground,
++    uMixGroundColor: groundColor(pack, ground),
++    uMixMeet: Math.min(1, Math.max(-1, settings.meet ?? 0)),
++    uMixMeetLight: hexToLinear(groundHex(pack)),
++    uMixMeetDark: hexToLinear(NEAR_BLACK_HEX),
++    uMixNominal: nominal,
++    uMixFade: settings.fade ?? 1,
++    uMixSeamSharp: Math.max(0, settings.seamSharp ?? 0),
++    uMixFadeCurve: Math.max(0.05, settings.fadeCurve ?? 0.5),
++  }
++}
++
+ function smoothRange(v: number, [lo, hi]: readonly [number, number]): number {
+   const t = Math.min(1, Math.max(0, (v - lo) / (hi - lo)))
+   return t * t * (3 - 2 * t)
+@@ -256,13 +315,13 @@ function smoothRange(v: number, [lo, hi]: readonly [number, number]): number {
+  * between the two, to `power` (per cell), at the shares' presence, times `side(a, c, sa - sc)`. The strongest pair per
+  * grid cell.
+  */
+-function farMeetings(grid: StageGrid, shares: readonly Float32Array[], colors: readonly StageColor[], accept: (a: number, c: number) => boolean, power: Float32Array, side: (a: number, c: number, lead: number, at: MeetingPoint) => number): Float32Array {
++function farMeetings(grid: StageGrid, shares: readonly Float32Array[], colors: readonly StageColor[], accept: (a: number, c: number) => boolean, power: Float32Array, side: (a: number, c: number, lead: number, at: MeetingPoint) => number, pairs?: number): Float32Array {
+   const { width: w, height: h } = grid
+   const perShort = Math.min(w, h)
+   const reach = LINE_REACH * perShort
+   const out = new Float32Array(w * h)
+   const n = Math.min(5, colors.length, shares.length)
+-  const far = farPairs(colors.slice(0, 5))
++  const far = pairs ?? farPairs(colors.slice(0, 5))
+   for (let a = 0; a < n; a++)
+     for (let c = a + 1; c < n; c++) {
+       if (((far >> (a * 5 + c)) & 1) === 0 || !accept(a, c)) continue
+@@ -486,14 +545,15 @@ export function prepareColorStage(input: ColorStageInput): PreparedColorStage |
+     const bridge = new Float32Array(grid.width * grid.height)
+     const darkBridge = new Float32Array(grid.width * grid.height)
+     const lift = new Float32Array(grid.width * grid.height)
+-    solved = remember(solves, solveKey, { colors, assignment, byParts, ...solution, ...drawn, bridge, darkBridge, lift })
++    const seams = byParts ? meetingSeams(grid, soft, colors) : new Float32Array(grid.width * grid.height)
++    solved = remember(solves, solveKey, { colors, assignment, byParts, ...solution, ...drawn, bridge, darkBridge, lift, seams })
+   }
+   lastReport = { hexes: solved.colors.map((c) => c.hex), light: solved.light, reads: solved.reads, fields: solved.assignment.map((f) => fields[f]?.name ?? '') }
+-  const textures = { ...fieldTextures(input.gpu, grid, solved.values), uMixRamps: rampTexture(input.gpu, solved.colors, grid, solved.bridge, solved.darkBridge, solved.lift, pack.id) }
++  const textures = { ...fieldTextures(input.gpu, grid, solved.values), uMixRamps: rampTexture(input.gpu, solved.colors, grid, solved.bridge, solved.darkBridge, solved.lift, pack.id, solved.seams) }
+   return {
+     chunk: COLOR_STAGE_GLSL,
+     // The engine's glow reads the colors' dim paths with these, so a glow fades through the same colors as its light.
+-    uniforms: { ...stageUniforms(solved), uMixBridgeSize: [grid.width, grid.height], ...glowDimUniforms(stageDimPaths(solved.colors)) },
++    uniforms: { ...stageUniforms(solved), uMixBridgeSize: [grid.width, grid.height], ...glowDimUniforms(stageDimPaths(solved.colors)), ...lightModeUniforms(pack, input.settings, solved.colors) },
+     textures,
+     release() {
+       for (const target of Object.values(textures)) input.gpu.release(target)
+@@ -574,10 +634,10 @@ export function colorRamp(unit: readonly number[], path: readonly DimPoint[] = [
+ 
+ /**
+  * Every color's ramp as one texture: a row per color, a column per step; below the five ramp rows, the meeting lines
+- * on the stage grid (the spill in red, the dark lines in green, row 5 the grid's top row). They share the texture
+- * because one more would take a look's shader past WebGL's 16 texture units.
++ * on the stage grid (the spill in red, the dark lines in green, the lift in blue, the light mode's seams in alpha, row 5
++ * the grid's top row). They share the texture because one more would take a look's shader past WebGL's 16 texture units.
+  */
+-function rampTexture(gpu: Gpu, colors: readonly StageColor[], grid: StageGrid, bridge: Float32Array, darkBridge: Float32Array, lift: Float32Array, pack: PackId): Target {
++function rampTexture(gpu: Gpu, colors: readonly StageColor[], grid: StageGrid, bridge: Float32Array, darkBridge: Float32Array, lift: Float32Array, pack: PackId, seams: Float32Array): Target {
+   const gl = gpu.gl
+   const width = Math.max(RAMP_STEPS, grid.width)
+   const height = 5 + grid.height
+@@ -592,6 +652,7 @@ function rampTexture(gpu: Gpu, colors: readonly StageColor[], grid: StageGrid, b
+       data[4 * ((5 + y) * width + x)] = bridge[y * grid.width + x]
+       data[4 * ((5 + y) * width + x) + 1] = darkBridge[y * grid.width + x]
+       data[4 * ((5 + y) * width + x) + 2] = lift[y * grid.width + x]
++      data[4 * ((5 + y) * width + x) + 3] = seams[y * grid.width + x]
+     }
+   const target = gpu.acquire(width, height)
+   gl.bindTexture(gl.TEXTURE_2D, target.texture)
+diff --git a/src/light/color/stageGlsl.ts b/src/light/color/stageGlsl.ts
+index e326964f..1d8fb071 100644
+--- a/src/light/color/stageGlsl.ts
++++ b/src/light/color/stageGlsl.ts
+@@ -46,30 +46,84 @@ uniform float uMixBridge;
+ uniform float uMixNarrow;
+ uniform float uMixSoft;
+ uniform vec2 uMixBridgeSize;
++// Prototype (light mode, ColorMixSettings.ground and .meet): the ground's level and its color at that level (linear),
++// the meeting color (1 White or Ice, -1 Near-black, 0 off), the two meeting colors, and each color's own luminance.
++uniform float uMixGround;
++uniform vec3 uMixGroundColor;
++uniform float uMixMeet;
++uniform vec3 uMixMeetLight;
++uniform vec3 uMixMeetDark;
++uniform float uMixNominal[5];
++// Prototype: 1 the colors fade into the ground through their own paler shades (their ramps), 0 as a plain mix with it;
++// and how sharply a seam keeps to its two colors' even split at each pixel (0 as the grid's meeting lines draw it).
++uniform float uMixFade;
++uniform float uMixSeamSharp;
++// Prototype: how a color's light below its own counts toward covering the ground, as (light / own) to this power; under
++// 1 a dim glow keeps a pale tint of its color instead of fading into the ground.
++uniform float uMixFadeCurve;
+ 
+ const int MIX_RAMP_STEPS = 32;
+ 
+ // The meeting lines on the stage grid (in the ramp texture below its five rows: the spill in red, the dark lines in
+-// green, the bright meetings' lift in blue), read with the same cubic B-spline as the fields (sampleSmooth4), from 16
+-// texels.
+-vec3 mixBridgeAt(vec2 uv) {
+-  if (uMixBridgeSize.x < 0.5) return vec3(0.0);
++// green, the bright meetings' lift in blue, the light mode's seams in alpha), read with the same cubic B-spline as the
++// fields (sampleSmooth4), from 16 texels.
++vec4 mixBridgeAt(vec2 uv) {
++  if (uMixBridgeSize.x < 0.5) return vec4(0.0);
+   vec2 st = uv * uMixBridgeSize - 0.5;
+   vec2 f = fract(st);
+   ivec2 base = ivec2(floor(st)) - 1;
+   vec4 wx = bsplineWeights(f.x);
+   vec4 wy = bsplineWeights(f.y);
+   ivec2 last = ivec2(uMixBridgeSize) - 1;
+-  vec3 sum = vec3(0.0);
++  vec4 sum = vec4(0.0);
+   for (int j = 0; j < 4; j++) {
+     int y = clamp(base.y + j, 0, last.y);
+-    vec3 row = vec3(0.0);
+-    for (int i = 0; i < 4; i++) row += wx[i] * texelFetch(uMixRamps, ivec2(clamp(base.x + i, 0, last.x), 5 + y), 0).rgb;
++    vec4 row = vec4(0.0);
++    for (int i = 0; i < 4; i++) row += wx[i] * texelFetch(uMixRamps, ivec2(clamp(base.x + i, 0, last.x), 5 + y), 0);
+     sum += wy[j] * row;
+   }
+   return sum;
+ }
+ 
++// Prototype (light mode): the light c (exposed) over the ground and through the meeting color. With uMixFade 0 each
++// color covers the ground as far as its light reaches its own hex's luminance (w: the colors' shares here), so where
++// its light is weaker the ground shows through, as a light drawn over the ground (with uMixFade 1 mixLightShades has
++// done this already). Where two colors' areas meet (seam) the color passes through White or Ice (on a light ground,
++// the ground itself; on black, white light that rises as a bridge does) or through Near-black (no lighter than its
++// hex, nor than the light here).
++vec3 mixLightMode(vec3 c, float w[5], float yE, float seam) {
++  if (uMixGround > 0.0 && uMixFade < 0.5) {
++    float cover = 0.0;
++    for (int k = 0; k < 5; k++) {
++      if (k >= uMixCount) continue;
++      cover += w[k] * clamp(yE / max(uMixNominal[k], 1e-6), 0.0, 1.0);
++    }
++    c += (1.0 - cover) * uMixGroundColor;
++  }
++  if (seam > 0.0 && uMixSeamSharp > 0.0) {
++    // The seam keeps to the even split of the two colors that share the pixel most evenly.
++    float even = 0.0;
++    for (int i = 0; i < 5; i++) {
++      for (int j = 0; j < 5; j++) {
++        if (j <= i || j >= uMixCount) continue;
++        float pair = w[i] + w[j];
++        if (pair > 1e-6) even = max(even, 4.0 * w[i] * w[j] / (pair * pair) * smoothstep(0.1, 0.3, min(w[i], w[j])));
++      }
++    }
++    seam *= pow(even, uMixSeamSharp);
++  }
++  if (seam <= 0.0 || uMixMeet == 0.0) return c;
++  vec3 through;
++  if (uMixMeet > 0.0) {
++    through = uMixGround > 0.0 ? uMixGroundColor : uMixMeetLight / max(dot(uMixMeetLight, LUMA), 1e-6) * meetBridgeLight(yE, 1.0);
++  } else {
++    float own = dot(uMixMeetDark, LUMA);
++    float reach = min(1.0, yE / max(own, 1e-6));
++    through = uMixMeetDark * reach + (uMixGround > 0.0 ? (1.0 - reach) * uMixGroundColor : vec3(0.0));
++  }
++  return mix(c, through, seam);
++}
++
+ float mixFieldValue(int index, vec4 a, vec4 b) {
+   vec4 src = index < 4 ? a : b;
+   int c = index < 4 ? index : index - 4;
+@@ -171,10 +225,29 @@ vec3 mixNeighbours(vec3 plain, vec3 c[5], vec2 hs[5], float q[5]) {
+   return mix(plainUnit, polar / max(dot(polar, LUMA), 1e-6), clamp(close / max(pairs, 1e-12), 0.0, 1.0));
+ }
+ 
++// Prototype (light mode, uMixFade 1): where a color's light is weaker than its own (its hex's luminance), it rises
++// toward the ground's light instead, and the color shows its own shade at that light (its ramp), so it fades into the
++// ground through paler shades of itself; the last of the way takes the ground's color. Each color's part of the pixel
++// (w: its share) changes alone, so a color at or above its own light keeps today's look.
++vec3 mixLightShades(vec3 c, float w[5], float yE, float L, float near[5]) {
++  float yG = dot(uMixGroundColor, LUMA);
++  for (int k = 0; k < 5; k++) {
++    if (k >= uMixCount || w[k] <= 0.0) continue;
++    float t = clamp(yE / max(uMixNominal[k], 1e-6), 0.0, 1.0);
++    if (t >= 1.0) continue;
++    t = pow(t, uMixFadeCurve);
++    float yk = mix(yG, uMixNominal[k], t);
++    vec3 lifted = mix(mixColorAt(k, pow(max(yk, 0.0), 1.0 / 3.0), yk, near[k]) * yk, uMixGroundColor, (1.0 - t) * (1.0 - t));
++    c += w[k] * (lifted - mixColorAt(k, L, yE, near[k]) * yE);
++  }
++  return c;
++}
++
+ vec3 colorStage(vec2 uv, vec3 radiance) {
+   vec3 rad = max(radiance, vec3(0.0));
+   float y = dot(rad, LUMA);
+-  if (uMixCount <= 0 || y <= 1e-8) return radiance;
++  if (uMixCount <= 0) return radiance;
++  if (y <= 1e-8) return uMixGround > 0.0 ? uMixGroundColor / uExposureScale : radiance;
+   float yE = y * uExposureScale;
+   vec4 fa = sampleSmooth4(uMixFieldsA, uv);
+   vec4 fb = sampleSmooth4(uMixFieldsB, uv);
+@@ -185,7 +258,8 @@ vec3 colorStage(vec2 uv, vec3 radiance) {
+   // in hue (the second line) only ever takes the dark half. A bright meeting's light rises at least to the lighter
+   // color's (the third line), without whitening the colors further. With the soft blend the rise and the whitening
+   // follow the pixel's own split between far hues (below), never a band's body.
+-  vec3 lines = mixBridgeAt(uv);
++  vec4 linesAndSeam = mixBridgeAt(uv);
++  vec3 lines = linesAndSeam.rgb;
+   float line = lines.x;
+   float lit = meetBridgeLit(yE);
+   float bridge = line * lit;
+@@ -359,6 +433,15 @@ vec3 colorStage(vec2 uv, vec3 radiance) {
+   if (uMixSoft > 0.5) m = mix(vec3(1.0), m / max(dot(m, LUMA), 1e-6), smoothstep(${NEAR_BLACK[0].toFixed(4)}, ${NEAR_BLACK[1].toFixed(4)}, pow(yE, 1.0 / 3.0)));
++  if (uMixGround > 0.0 || uMixMeet != 0.0) {
++    // Prototype (light mode): the light as drawn below, over the ground (mixLightShades) and through the meeting color.
++    vec3 drawn = m / max(dot(m, LUMA), 1e-6) * y * meetBridgeLight(yE, rise) / max(yE, 1e-8) * yDark / max(yE, 1e-8);
++    float w[5];
++    for (int k = 0; k < 5; k++) w[k] = k < uMixCount ? qk[k] / max(s2, 1e-6) : 0.0;
++    vec3 c = drawn * uExposureScale;
++    if (uMixGround > 0.0 && uMixFade > 0.5) c = mixLightShades(c, w, yE, L, near);
++    return mixLightMode(c, w, yE, clamp(linesAndSeam.a, 0.0, 1.0)) / uExposureScale;
++  }
+   // The design's luminance, whatever the colors and the mix, so the light and dark layout never moves; only a meeting
+   // line's light rises (in light) or dims (in dim light).
+   return m / max(dot(m, LUMA), 1e-6) * y * meetBridgeLight(yE, rise) / max(yE, 1e-8) * yDark / max(yE, 1e-8);
+ }
+ `
+diff --git a/src/light/scene.ts b/src/light/scene.ts
+index be1c800b..499aee90 100644
+--- a/src/light/scene.ts
++++ b/src/light/scene.ts
+@@ -249,6 +249,26 @@ export const OUTPUT_NUMBERS: readonly NumericSetting<NumericKeys<OutputSettings>
+ export interface ColorMixSettings {
+   pack: PackId
+   shares: readonly number[]
++  /**
++   * Prototype (light mode): the ground under the light, 0 (black, as today) to 1 (the pack's White or Ice). Where a
++   * color's light is weaker than its own hex's, the color fades into the ground instead of into the dark; at or above
++   * it nothing changes. Between 0 and 1 the ground is White's or Ice's shade at that share of its lightness.
++   */
++  ground?: number
++  /**
++   * Prototype (light mode): the color two pack colors meet through where their areas meet, 1 the pack's White or Ice,
++   * -1 Near-black, 0 the blend as today.
++   */
++  meet?: number
++  /** Prototype (light mode): 1 (the default) the colors fade into the ground through their own paler shades, 0 as a plain mix with it. */
++  fade?: number
++  /** Prototype (light mode): how sharply a meeting keeps to its two colors' even split at each pixel; 0 as the grid draws it. */
++  seamSharp?: number
++  /**
++   * Prototype (light mode): a color's light below its own covers the ground as (light / own) to this power; 0.5 by
++   * default, so a dim glow keeps a pale tint of its color.
++   */
++  fadeCurve?: number
+ }
+ 
+ export interface Scene {
