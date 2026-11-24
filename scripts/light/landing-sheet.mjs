@@ -9,11 +9,12 @@
 //     with his drags).
 //
 //   node scripts/light/landing-sheet.mjs [--candidate <patch file | copy folder | commit>] [--base <commit>]
-//     [--out <dir>] [--keep-frames] [--set landing | contour-seeds] [--changed-only]
+//     [--out <dir>] [--keep-frames] [--set landing | contour-seeds | defaults] [--changed-only]
 //
-// --set picks the frames: `landing` (the list above, the default) or `contour-seeds` (Contour seeds 1-18, two rounds
-// of its nine layouts, in every pack at 16:9 and in Bold at 9:16, and the owner's seed 35). --changed-only leaves the
-// frames whose candidate matches the base out of the sheets; summary.md still lists every frame.
+// --set picks the frames: `landing` (the list above, the default), `contour-seeds` (Contour seeds 1-18, two rounds of
+// its nine layouts, in every pack at 16:9 and in Bold at 9:16, and the owner's seed 35) or `defaults` (every mood in
+// all four packs at the default mix: seeds 1, 2 and 4 at 16:9 and seed 1 at 9:16). --changed-only leaves the frames
+// whose candidate matches the base out of the sheets; summary.md still lists every frame.
 //
 // The base (HEAD unless --base) is drawn from a frozen copy made with git archive. A patch is applied to a second
 // frozen copy of the base; a commit gets its own copy; a folder is drawn as it is. Without --candidate the sheet shows
@@ -82,7 +83,16 @@ export function contourSeedFrames() {
   return withIds(frames)
 }
 
-const FRAME_SETS = { landing: landingFrames, 'contour-seeds': contourSeedFrames }
+/** Every mood in every pack at the default mix and default view: seeds 1, 2 and 4 at 16:9, and seed 1 at 9:16. */
+export function defaultFrames() {
+  const frames = []
+  const add = (f) => frames.push({ format: '16x9', color: null, drag: null, note: '', ...f })
+  for (const mood of MOODS) for (const pack of ALL_PACKS) for (const seed of [1, 2, 4]) add({ section: 'default', mood, pack, seed })
+  for (const mood of MOODS) for (const pack of ALL_PACKS) add({ section: 'portrait', mood, pack, seed: 1, format: '9x16' })
+  return withIds(frames)
+}
+
+const FRAME_SETS = { landing: landingFrames, 'contour-seeds': contourSeedFrames, defaults: defaultFrames }
 
 function parseArgs(argv) {
   const args = {}
