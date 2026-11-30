@@ -1,5 +1,6 @@
 import { BufferTarget, EncodedPacket, EncodedVideoPacketSource, Mp4OutputFormat, Output } from 'mediabunny'
-import { exportFileName, exportSize, FORMAT_SIZES, LightRenderer, type ExportFormat, type PackId, type Scene } from '@/light'
+import { exportFileName, exportSize, LightRenderer, type ExportRequest, type PackId, type Scene } from '@/light'
+import { frameAspect, type FrameSize } from '@/light/engine/frame'
 import type { LightDrag } from './controls'
 import { controlNameParts, download, type NamedControls } from './exportImage'
 import { easedProgress, lineAt, MOTION_FPS, MOTION_FRAMES, MOTION_SECONDS, startShare } from './motion'
@@ -53,12 +54,11 @@ const AVC_LEVELS = [
 /** High, then Main, then Constrained Baseline, for browsers whose encoder lacks the better profiles. */
 const AVC_PROFILES = ['6400', '4d00', '42e0'] as const
 
-/** The video's size: the format's shape with its long side at most VIDEO_LONG_SIDE, in even pixels as H.264 needs. */
-export function videoSize(format: ExportFormat): { width: number; height: number } {
-  const full = FORMAT_SIZES[format]
-  const scale = Math.min(1, VIDEO_LONG_SIDE / Math.max(full.width, full.height))
+/** The video's size: the export's shape with its long side at most VIDEO_LONG_SIDE, in even pixels as H.264 needs. */
+export function videoSize(frame: FrameSize): { width: number; height: number } {
+  const scale = Math.min(1, VIDEO_LONG_SIDE / Math.max(frame.width, frame.height))
   const even = (value: number) => Math.max(2, 2 * Math.round((value * scale) / 2))
-  return { width: even(full.width), height: even(full.height) }
+  return { width: even(frame.width), height: even(frame.height) }
 }
 
 /** The H.264 codec strings to try for a size, best profile first, each at the lowest level that holds the size at MOTION_FPS. */
@@ -70,9 +70,12 @@ export function avcCodecs(width: number, height: number): string[] {
 
 export const videoBitrate = (width: number, height: number) => Math.round(width * height * MOTION_FPS * BITS_PER_PIXEL)
 
-/** The video's file name: the image export's name for the same state, with .mp4 in place of .jpg. */
-export function videoFileName(scene: Scene, pack: PackId, format: ExportFormat, controls: NamedControls): string {
-  return exportFileName({ id: 'tool', pack, scene }, exportSize({ aspect: format }).label, controlNameParts(controls)).replace(/\.jpg$/, '.mp4')
+/**
+ * The video's file name: the image export's name for the same state, with .mp4 in place of .jpg. `size` names the
+ * export's size as the image export asks for it: a format (`{ aspect: '16:9' }`) or a size in pixels.
+ */
+export function videoFileName(scene: Scene, pack: PackId, size: Pick<ExportRequest, 'aspect' | 'width' | 'height'>, controls: NamedControls): string {
+  return exportFileName({ id: 'tool', pack, scene }, exportSize(size).label, controlNameParts(controls)).replace(/\.jpg$/, '.mp4')
 }
 
 /** The parts of WebCodecs' VideoEncoder the export uses. */
@@ -121,9 +124,10 @@ export interface VideoRequest {
   lightSceneAt: (line: LightDrag) => Scene
   /** The full line. */
   line: LightDrag
-  /** The look, seed and format, to find a pace Play has measured (`paceKey`). */
+  /** The look, seed and frame, to find a pace Play has measured (`paceKey`). */
   lookKey: string
-  format: ExportFormat
+  /** The image export's size in pixels, which sets the video's shape. */
+  frame: FrameSize
   fileName: string
   signal?: AbortSignal
   /** The share of the export done, 0 to 1. */
@@ -181,7 +185,7 @@ async function encoderConfig(width: number, height: number, deps: VideoDeps): Pr
 }
 
 /**
- * Renders the motion Play shows offscreen frame by frame, at the format's shape up to VIDEO_LONG_SIDE and 2x, encodes
+ * Renders the motion Play shows offscreen frame by frame, in the export's shape up to VIDEO_LONG_SIDE and at 2x, encodes
  * it as H.264 with the browser's VideoEncoder and writes an MP4 of MOTION_FRAMES frames at MOTION_FPS: the growth over
  * MOTION_SECONDS, then the full line. Saves it under `fileName`. An aborted signal stops it with an AbortError and
  * saves nothing.
@@ -190,9 +194,8 @@ export async function exportVideo(request: VideoRequest, deps: VideoDeps = BROWS
   const started = performance.now()
   const { signal } = request
   const progress = request.onProgress ?? (() => {})
-  const { width, height } = videoSize(request.format)
-  const full = FORMAT_SIZES[request.format]
-  const aspect = full.width / full.height
+  const { width, height } = videoSize(request.frame)
+  const aspect = frameAspect(request.frame.width, request.frame.height)
   throwIfAborted(signal)
   const { config, quantizer } = await encoderConfig(width, height, deps)
   const frameOptions = quantizer === null ? {} : { avc: { quantizer } }

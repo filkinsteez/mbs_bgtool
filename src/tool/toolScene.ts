@@ -1,23 +1,25 @@
-import { FORMAT_SIZES, getPack, type ExportFormat, type PackId, type RecipeId, type Scene } from '@/light'
+import { getPack, type PackId, type RecipeId, type Scene } from '@/light'
 import { COLOR_DESIGN_PACK, withColorMix } from '@/light/color/stage'
+import { frameAspect, type FrameSize } from '@/light/engine/frame'
 import { buildScene, toolControls, type LightDrag } from './controls'
 import { withFilter, type FilterState } from './filterControl'
 
-/** What the picture is drawn from besides the line: the panel's picks and the mix the picture draws. */
+/** What the picture is drawn from besides the line: the panel's picks, the export's size and the mix the picture draws. */
 export interface ScenePicks extends FilterState {
   look: RecipeId
   pack: PackId
   seed: number
-  format: ExportFormat
+  /** The export's size in pixels, which sets the frame's shape. */
+  frame: FrameSize
   shares: readonly number[]
 }
 
-/** Width / height of the format's frame; recipes with `compose` lay out the scene for it. */
-export const frameAspect = (format: ExportFormat) => FORMAT_SIZES[format].width / FORMAT_SIZES[format].height
+/** Width / height of the frame as the export's renderer sees it; recipes with `compose` lay out the scene for it. */
+export const picksAspect = (picks: Pick<ScenePicks, 'frame'>) => frameAspect(picks.frame.width, picks.frame.height)
 
 /** The look's light for a line: the design pack's scene, without the color stage or a filter. */
 export function lightScene(picks: ScenePicks, drag?: LightDrag): Scene {
-  const aspect = frameAspect(picks.format)
+  const aspect = picksAspect(picks)
   const design = getPack(COLOR_DESIGN_PACK)
   return buildScene(picks.look, design, picks.seed, toolControls(picks.look, design, picks.seed, aspect, drag), aspect)
 }

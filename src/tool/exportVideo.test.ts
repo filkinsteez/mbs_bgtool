@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { exportFileName, type Scene } from '@/light'
+import { exportFileName, FORMAT_SIZES, type Scene } from '@/light'
 import type { LightDrag } from './controls'
 import { controlNameParts } from './exportImage'
 import {
@@ -124,7 +124,7 @@ const request = (lookKey: string, extra: Partial<VideoRequest> = {}): VideoReque
   lightSceneAt: sceneFor,
   line: LINE,
   lookKey,
-  format: '16:9',
+  frame: FORMAT_SIZES['16:9'],
   fileName: 'test.mp4',
   ...extra,
 })
@@ -197,13 +197,15 @@ function readMp4(buffer: ArrayBuffer) {
 // ------------------------------------------------------------------------------------------------------------- tests
 
 describe('video size, codec and name', () => {
-  it('has the format\'s shape at 1920 px on the long side, in even pixels', () => {
-    expect(videoSize('16:9')).toEqual({ width: 1920, height: 1080 })
-    expect(videoSize('9:16')).toEqual({ width: 1080, height: 1920 })
-    expect(videoSize('1:1')).toEqual({ width: 1920, height: 1920 })
-    expect(videoSize('4:5')).toEqual({ width: 1536, height: 1920 })
-    expect(videoSize('iphone-16')).toEqual({ width: 886, height: 1920 })
-    expect(videoSize('tv')).toEqual({ width: 1920, height: 1080 })
+  it("has the export's shape at 1920 px on the long side or less, in even pixels", () => {
+    expect(videoSize(FORMAT_SIZES['16:9'])).toEqual({ width: 1920, height: 1080 })
+    expect(videoSize(FORMAT_SIZES['9:16'])).toEqual({ width: 1080, height: 1920 })
+    expect(videoSize(FORMAT_SIZES['1:1'])).toEqual({ width: 1920, height: 1920 })
+    expect(videoSize(FORMAT_SIZES['4:5'])).toEqual({ width: 1536, height: 1920 })
+    expect(videoSize(FORMAT_SIZES['iphone-16'])).toEqual({ width: 886, height: 1920 })
+    expect(videoSize(FORMAT_SIZES.tv)).toEqual({ width: 1920, height: 1080 })
+    expect(videoSize({ width: 1200, height: 628 })).toEqual({ width: 1200, height: 628 })
+    expect(videoSize({ width: 255, height: 63 })).toEqual({ width: 256, height: 64 })
   })
 
   it('asks for H.264 High first, then Main and Constrained Baseline, at the lowest level from 4.2 that holds the size', () => {
@@ -216,11 +218,12 @@ describe('video size, codec and name', () => {
 
   it("is the image export's name with .mp4", () => {
     const scene = { recipe: 'sunset.merged', seed: 1, output: {} } as unknown as Scene
-    expect(videoFileName(scene, 'bold', '16:9', {})).toBe('sunset.merged-bold-16x9-seed1.mp4')
-    expect(videoFileName(scene, 'bold', '16:9', { drag: LINE })).toBe('sunset.merged-bold-16x9-seed1-from50,102-to50,-15.mp4')
+    expect(videoFileName(scene, 'bold', { aspect: '16:9' }, {})).toBe('sunset.merged-bold-16x9-seed1.mp4')
+    expect(videoFileName(scene, 'bold', { aspect: '16:9' }, { drag: LINE })).toBe('sunset.merged-bold-16x9-seed1-from50,102-to50,-15.mp4')
+    expect(videoFileName(scene, 'bold', { width: 1200, height: 628 }, {})).toBe('sunset.merged-bold-1200x628-seed1.mp4')
     const controls = { drag: LINE, mix: 'meta-blue:25,cyan:75' }
     const image = exportFileName({ id: 'tool', pack: 'bold', scene: { ...scene, output: { grain: 0.5 } } }, 'iphone-16', controlNameParts(controls))
-    expect(videoFileName({ ...scene, output: { grain: 0.5 } } as Scene, 'bold', 'iphone-16', controls)).toBe(image.replace(/\.jpg$/, '.mp4'))
+    expect(videoFileName({ ...scene, output: { grain: 0.5 } } as Scene, 'bold', { aspect: 'iphone-16' }, controls)).toBe(image.replace(/\.jpg$/, '.mp4'))
     expect(image).toMatch(/\.jpg$/)
   })
 })

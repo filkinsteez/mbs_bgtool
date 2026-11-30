@@ -5,7 +5,7 @@ import { COLOR_DESIGN_PACK, withColorMix } from '@/light/color/stage'
 import { buildScene, toolControls, type LightDrag } from './controls'
 import { withFilter } from './filterControl'
 import { MOOD_LOOKS } from './state'
-import { frameAspect, lightScene, toolScene, type ScenePicks } from './toolScene'
+import { lightScene, picksAspect, toolScene, type ScenePicks } from './toolScene'
 
 describe('the tool scene', () => {
   const drag: LightDrag = { from: [0.3, 0.8], to: [0.7, 0.1] }
@@ -13,8 +13,9 @@ describe('the tool scene', () => {
   it('draws what the tool drew before it moved here: the design pack, the color stage, then the filter', () => {
     for (const look of Object.values(MOOD_LOOKS))
       for (const line of [undefined, drag]) {
-        const picks: ScenePicks = { look, pack: 'elemental', seed: 7, format: '9:16', shares: defaultMix(getPack('elemental')).shares, filter: 'grain', strength: 0.4, asymmetrical: true }
-        const aspect = FORMAT_SIZES['9:16'].width / FORMAT_SIZES['9:16'].height
+        const frame = FORMAT_SIZES['9:16']
+        const picks: ScenePicks = { look, pack: 'elemental', seed: 7, frame, shares: defaultMix(getPack('elemental')).shares, filter: 'grain', strength: 0.4, asymmetrical: true }
+        const aspect = frame.width / frame.height
         const design = getPack(COLOR_DESIGN_PACK)
         const built = buildScene(look, design, 7, toolControls(look, design, 7, aspect, line), aspect)
         const before = withFilter(withColorMix(built, getPack('elemental'), { shares: picks.shares }), { filter: 'grain', strength: 0.4, asymmetrical: true })
@@ -23,8 +24,9 @@ describe('the tool scene', () => {
       }
   })
 
-  it('takes the frame shape from the format', () => {
-    expect(frameAspect('16:9')).toBeCloseTo(16 / 9, 12)
-    expect(frameAspect('iphone-16')).toBeCloseTo(393 / 852, 12)
+  it("takes the frame's shape from the export's size, as the export's renderer does", () => {
+    expect(picksAspect({ frame: FORMAT_SIZES['16:9'] })).toBeCloseTo(16 / 9, 12)
+    expect(picksAspect({ frame: FORMAT_SIZES['iphone-16'] })).toBeCloseTo(393 / 852, 12)
+    expect(picksAspect({ frame: { width: 1200, height: 628 } })).toBeCloseTo(1200 / 628, 12)
   })
 })

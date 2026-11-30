@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { ExportRequest } from '@/light'
 import type { LightDrag } from './controls'
 import { exportVideo, videoFileName } from './exportVideo'
 import { motionLine, startShare } from './motion'
 import { drawPixelsWith, keepPace, keptPace, measurePace, paceKey, paceRenderer } from './motionPace'
 import { MotionPlayer } from './motionPlayer'
-import { frameAspect, lightScene, toolScene, type ScenePicks } from './toolScene'
+import { lightScene, picksAspect, toolScene, type ScenePicks } from './toolScene'
 
-/** What a pace is measured for besides the line: the look, seed and format (`paceKey`). */
-export const lookKey = (picks: Pick<ScenePicks, 'look' | 'seed' | 'format'>) => `${picks.look}|${picks.seed}|${picks.format}`
+/** What a pace is measured for besides the line: the look, seed and frame (`paceKey`). */
+export const lookKey = (picks: Pick<ScenePicks, 'look' | 'seed' | 'frame'>) => `${picks.look}|${picks.seed}|${picks.frame.width}x${picks.frame.height}`
 
 export interface PlayControls {
   /** The line the preview grows while Play runs; null otherwise. */
@@ -42,7 +43,7 @@ export function usePlay(picks: ScenePicks, drag: LightDrag | undefined, stateKey
       player.stop()
       return
     }
-    const aspect = frameAspect(picks.format)
+    const aspect = picksAspect(picks)
     const full = motionLine(picks.look, picks.seed, aspect, drag)
     const start = startShare(full)
     const key = paceKey(lookKey(picks), full, start)
@@ -64,8 +65,11 @@ export interface VideoExportControls {
   status: VideoStatus
   /** The share done while busy, 0 to 1. */
   progress: number
-  /** Exports the motion for these picks and line; `mix` is the link's mix value for the file name. */
-  start: (picks: ScenePicks, drag: LightDrag | undefined, mix: string | null) => void
+  /**
+   * Exports the motion for these picks and line. `mix` is the link's mix value and `size` the image export's size
+   * request (`{ aspect: '16:9' }`), both for the file name.
+   */
+  start: (picks: ScenePicks, drag: LightDrag | undefined, mix: string | null, size: Pick<ExportRequest, 'aspect' | 'width' | 'height'>) => void
   cancel: () => void
 }
 
@@ -87,7 +91,7 @@ export function useVideoExport(): VideoExportControls {
     [],
   )
 
-  async function run(picks: ScenePicks, drag: LightDrag | undefined, mix: string | null) {
+  async function run(picks: ScenePicks, drag: LightDrag | undefined, mix: string | null, size: Pick<ExportRequest, 'aspect' | 'width' | 'height'>) {
     if (controllerRef.current) return
     const controller = new AbortController()
     controllerRef.current = controller
@@ -98,10 +102,10 @@ export function useVideoExport(): VideoExportControls {
       const outcome = await exportVideo({
         sceneAt: (at) => toolScene(picks, at),
         lightSceneAt: (at) => lightScene(picks, at),
-        line: motionLine(picks.look, picks.seed, frameAspect(picks.format), drag),
+        line: motionLine(picks.look, picks.seed, picksAspect(picks), drag),
         lookKey: lookKey(picks),
-        format: picks.format,
-        fileName: videoFileName(toolScene(picks, drag), picks.pack, picks.format, { drag, mix }),
+        frame: picks.frame,
+        fileName: videoFileName(toolScene(picks, drag), picks.pack, size, { drag, mix }),
         signal: controller.signal,
         onProgress: setProgress,
       })
@@ -123,7 +127,7 @@ export function useVideoExport(): VideoExportControls {
   return {
     status,
     progress,
-    start: (picks, drag, mix) => void run(picks, drag, mix),
+    start: (picks, drag, mix, size) => void run(picks, drag, mix, size),
     cancel: () => controllerRef.current?.abort(),
   }
 }
