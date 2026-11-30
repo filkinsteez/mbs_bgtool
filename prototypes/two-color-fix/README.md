@@ -33,4 +33,15 @@ drew them are in this branch's history (commits before "No white in two-color pi
   two-color mix in light mode, drawn from a frozen copy of the base and from this worktree and compared pixel by
   pixel.
 - `tools/profile.mjs`: Oklab lightness and chroma along lines through saved frames; `tools/same-frames.mjs`: whether
-  pairs of saved frames match.
+  pairs of saved frames match; `tools/sweep-diff.mjs`: the steps `scripts/light/slider-sweep.mjs` flags in one run
+  and not in another.
+
+## Slider steps
+
+`scripts/light/slider-sweep.mjs` on staging (38bbfea8) and on this branch, every mood and pack at seeds 1 and 2:
+29 flagged steps on staging, 57 here. White's own slider in Primary and Lime's in Elemental gain none. The 29 new
+ones are Ice's last two steps in Atmospheric (its default holds 10%, so each step carries half the change, about 0.04
+to 0.055 in mean Oklab against 0.005 around it), and one step on another color's slider wherever the 5% rounding moves
+White (Primary) or Ice (Atmospheric) down 5% inside the fade, which carries a quarter or a half of the change between
+small steps. Fading Primary over White's whole default 25% instead of 20% leaves 8 of its 11 new flags, each 4.1 to
+5.2 times the steps around it.

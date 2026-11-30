@@ -15,7 +15,7 @@ const ASPECT = { '16x9': 16 / 9, '9x16': 9 / 16 }
 
 /** A frozen copy of `rev` (git archive) with node_modules linked, outside the worktree. */
 export function frozenCopy(rev) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `two-color-fix-${rev}-`))
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `two-color-fix-${rev.replace(/[^\w.-]/g, '-')}-`))
   execFileSync('sh', ['-c', 'r="$1"; v="$2"; d="$3"; shift 3; git -C "$r" archive "$v" "$@" | tar -x -C "$d"', 'sh', WORKTREE, rev, dir, ...COPY_PATHS])
   fs.symlinkSync(fs.realpathSync(path.join(WORKTREE, 'node_modules')), path.join(dir, 'node_modules'))
   return dir
