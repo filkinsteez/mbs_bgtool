@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { buildDialConfig, panelLabels } from './dialConfig'
+import { CHOICE_PATH } from './moodChoices'
 import { DEFAULT_STATE } from './state'
 import { panelLayout, panelSteps, StepTitle, withLabels, type PanelBlock, type PanelStep } from './ToolPanel'
 
@@ -11,6 +12,7 @@ const SLOTS = [
   { paths: ['colors'], replace: true, card: 'colors', step: '1. Pick a color pack' },
   { paths: ['mix'], replace: true, card: 'colors' },
   { paths: ['mood'], replace: true, card: 'mood', step: '2. Pick a mood' },
+  { paths: [CHOICE_PATH], card: 'mood' },
   { paths: ['seed'], replace: true, card: 'mood' },
   { paths: ['filter'], replace: true, card: 'filter', step: '3. Apply a filter' },
   { paths: ['format'], replace: true, card: 'export', step: '4. Export' },
@@ -33,21 +35,21 @@ const stepShows = (paths: readonly string[], steps: readonly PanelStep[]) =>
 const tree = (steps: readonly PanelStep[]) => steps.map((step) => [step.key, step.blocks.map((block) => [block.key, block.card, block.parts.map((part) => part.key)])])
 
 describe('tool panel layout', () => {
-  it('lays the panel out in four numbered steps, and keeps the tree as controls come and go', () => {
+  it('lays the panel out in four numbered steps, the options under the moods and over Shuffle, and keeps the tree as controls come and go', () => {
     const id = 'layout-check'
     const paths = () => DialStore.getPanel(id)!.controls.map((control) => control.path)
     DialStore.registerPanel(id, 'Check', buildDialConfig(DEFAULT_STATE, 'Export', 'none'))
     const offBlocks = panelLayout(paths(), SLOTS)
     expect(shows(paths(), offBlocks)).toEqual([
       { card: 'colors', shows: ['colors', 'mix'] },
-      { card: 'mood', shows: ['mood', 'seed'] },
+      { card: 'mood', shows: ['mood', CHOICE_PATH, 'seed'] },
       { card: 'filter', shows: ['filter'] },
       { card: 'export', shows: ['format', 'export'] },
     ])
     const off = panelSteps(offBlocks, SLOTS)
     expect(stepShows(paths(), off)).toEqual([
       { title: '1. Pick a color pack', shows: ['colors', 'mix'] },
-      { title: '2. Pick a mood', shows: ['mood', 'seed'] },
+      { title: '2. Pick a mood', shows: ['mood', CHOICE_PATH, 'seed'] },
       { title: '3. Apply a filter', shows: ['filter'] },
       { title: '4. Export', shows: ['format', 'export'] },
     ])

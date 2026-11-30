@@ -4,7 +4,8 @@ import { hueOrder } from '@/light/color/packs'
 import { MOOD_OPTIONS, PACK_DIAL_KEY, PACK_OPTIONS } from './dialConfig'
 import { FILTER_DIAL_KEY, FILTER_OPTIONS, type FilterChoice } from './filterControl'
 import { InfoTip } from './InfoTip'
-import { moodPicture } from './panelPictures'
+import { CHOICE_PATH, CHOICE_TITLES, MOOD_CHOICES, type MoodChoice } from './moodChoices'
+import { choicePicture, moodPicture } from './panelPictures'
 import { TilePicker } from './TilePicker'
 
 /** The documentation the Colors card's info icon links to; while it is empty, the tip's text is not a link. */
@@ -38,6 +39,28 @@ export function MoodPicker({ value, onChange }: { value: MoodId; onChange: (mood
       value={value}
       onChange={onChange}
       tile={(option) => <Picture src={moodPicture(option.value)} />}
+    />
+  )
+}
+
+/**
+ * The mood's three options under the Mood tiles, each a picture of what it sets; nothing in Rush. No tile is ringed
+ * while the picture shows none of them (`shownChoice`).
+ */
+export function ChoicePicker({ mood, value, onChange }: { mood: MoodId; value: MoodChoice | null; onChange: (choice: MoodChoice) => void }) {
+  const choices = MOOD_CHOICES[mood]
+  const title = CHOICE_TITLES[mood]
+  if (!choices || !title) return null
+  const indexOf = (name: string) => choices.findIndex((choice) => choice.name === name)
+  return (
+    <TilePicker
+      label={title}
+      path={CHOICE_PATH}
+      kind="picture"
+      options={choices.map((choice) => ({ value: choice.name, label: choice.name }))}
+      value={value?.name ?? null}
+      onChange={(name) => onChange(choices[indexOf(name)])}
+      tile={(option) => <Picture src={choicePicture(mood, indexOf(option.value))} />}
     />
   )
 }

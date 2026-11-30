@@ -3,8 +3,10 @@ import path from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { FilterPicker, PackPicker } from './panelPickers'
-import { moodPicture } from './panelPictures'
+import type { MoodId } from '@/light'
+import { CHOICE_PATH, MOOD_CHOICES, type MoodChoice } from './moodChoices'
+import { ChoicePicker, FilterPicker, PackPicker } from './panelPickers'
+import { choicePicture, moodPicture } from './panelPictures'
 import { MOOD_IDS } from './state'
 import { optionForKey } from './TilePicker'
 
@@ -57,6 +59,42 @@ describe('panel tiles', () => {
   it('have a picture for every mood', () => {
     const pictures = MOOD_IDS.map((mood) => moodPicture(mood))
     expect(pictures).toEqual(['/panel/sunset-merged.webp', '/panel/contour-merged.webp', '/panel/rush-split.webp'])
+    expect(pictures.filter((src) => !existsSync(path.join(process.cwd(), 'public', src)))).toEqual([])
+  })
+
+  it("show a mood's options as pictures under its title, each name under its picture, and nothing in Rush", () => {
+    const choice = (mood: MoodId, value: MoodChoice | null) => renderToStaticMarkup(createElement(ChoicePicker, { mood, value, onChange: () => {} }))
+    for (const [mood, title] of [
+      ['contour', 'Shape'],
+      ['sunset', 'Position'],
+    ] as const) {
+      const html = choice(mood, null)
+      const names = (MOOD_CHOICES[mood] ?? []).map((option) => option.name)
+      expect(html).toContain('data-kind="picture"')
+      expect(html).toContain(`<span class="dialkit-select-label" aria-hidden="true">${title}</span>`)
+      const buttons = [...html.matchAll(/<button[^>]*aria-label="([^"]+)"[^>]*>(.*?)<\/button>/g)]
+      expect(buttons.map(([, name]) => name)).toEqual(names)
+      for (const [index, [, name, inner]] of buttons.entries()) {
+        expect(inner, name).toBe(
+          `<span class="tool-tile-face"><span class="tool-tile-picture" style="background-image:url(${choicePicture(mood, index)})"></span></span><span class="tool-tile-label">${name}</span>`,
+        )
+      }
+    }
+    expect(choice('rush', null)).toBe('')
+  })
+
+  it('ring no option while the picture shows none of them, with Tab reaching the first, and ring the one it shows', () => {
+    const sunset = MOOD_CHOICES.sunset ?? []
+    const none = renderToStaticMarkup(createElement(ChoicePicker, { mood: 'sunset', value: null, onChange: () => {} }))
+    expect(none).not.toContain('aria-checked="true"')
+    expect([...none.matchAll(/aria-label="([^"]+)" tabindex="0" data-dial-path="([^"]+)"/g)].map(([, name, key]) => [name, key])).toEqual([[sunset[0].name, CHOICE_PATH]])
+    const shown = renderToStaticMarkup(createElement(ChoicePicker, { mood: 'sunset', value: sunset[1], onChange: () => {} }))
+    expect([...shown.matchAll(/aria-checked="true" aria-label="([^"]+)" tabindex="0"/g)].map(([, name]) => name)).toEqual([sunset[1].name])
+  })
+
+  it('have a picture for every option', () => {
+    const pictures = (['contour', 'sunset'] as const).flatMap((mood) => (MOOD_CHOICES[mood] ?? []).map((_, index) => choicePicture(mood, index)))
+    expect(pictures).toEqual([1, 2, 3].map((n) => `/panel/contour-choice-${n}.webp`).concat([1, 2, 3].map((n) => `/panel/sunset-choice-${n}.webp`)))
     expect(pictures.filter((src) => !existsSync(path.join(process.cwd(), 'public', src)))).toEqual([])
   })
 })

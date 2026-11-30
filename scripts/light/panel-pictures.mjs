@@ -1,10 +1,11 @@
-// Renders the small pictures on the tool panel's Mood buttons into public/panel/ (Filter and Format show icons and
-// shapes drawn in the page). Each shows the mood's one look (MOOD_LOOKS) in one pack as the tool draws it: the design in
-// COLOR_DESIGN_PACK, colored by the color stage with the pack at its default mix, at the tool's fixed controls and no
-// drag. The panel shows the same pictures whichever pack is picked, and they are not live. Run again after a look
-// changes a lot:
+// Renders the small pictures on the tool panel's Mood buttons and on the options under them (MOOD_CHOICES) into
+// public/panel/ (Filter and Format show icons and shapes drawn in the page). A mood's picture shows its one look
+// (MOOD_LOOKS) and an option's shows its seed and line, in one pack as the tool draws them: the design in
+// COLOR_DESIGN_PACK, colored by the color stage with the pack at its default mix, at the tool's fixed controls. The
+// panel shows the same pictures whichever pack is picked, and they are not live. Run again after a look changes a lot
+// or an option changes:
 //   node scripts/light/panel-pictures.mjs [--out public/panel] [--seed n] [--sheet file.jpg]
-// --seed renders every picture at that seed (to compare seeds); --sheet also writes a contact sheet of the results.
+// --seed renders the mood pictures at that seed (to compare seeds); --sheet also writes a contact sheet of the results.
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
@@ -17,7 +18,7 @@ const LOOK_SIZE = { width: 384, height: 216 }
 const PACK_ID = 'atmospheric'
 /** The moods the panel shows. */
 const MOODS = ['sunset', 'contour', 'rush']
-/** The seed each picture uses, by look; 1 if not listed. */
+/** The seed each mood picture uses, by look; 1 if not listed. */
 const SEEDS = {
   'sunset.merged': 1,
   'contour.merged': 1,
@@ -30,29 +31,43 @@ const outDir = path.resolve(option('--out', 'public/panel'))
 const seedOverride = option('--seed', null)
 const sheetFile = option('--sheet', null)
 
-const fileName = (id) => `${id.replace('.', '-')}`
-
 await mkdir(outDir, { recursive: true })
 const harness = await startHarness()
 const written = []
 try {
   const { PACKS } = await harness.ssr('/src/light/color/packs.ts')
   const { MOOD_LOOKS } = await harness.ssr('/src/tool/state.ts')
-  const { buildScene, toolControls } = await harness.ssr('/src/tool/controls.ts')
+  const { MOOD_CHOICES } = await harness.ssr('/src/tool/moodChoices.ts')
+  const { choicePicture, moodPicture } = await harness.ssr('/src/tool/panelPictures.ts')
+  const { buildScene, clampDrag, toolControls } = await harness.ssr('/src/tool/controls.ts')
   const { withFilter } = await harness.ssr('/src/tool/filterControl.ts')
   const { COLOR_DESIGN_PACK, withColorMix } = await harness.ssr('/src/light/color/stage.ts')
   const { defaultMix } = await harness.ssr('/src/light/color/mix.ts')
   const pack = PACKS.find((p) => p.id === PACK_ID)
   const design = PACKS.find((p) => p.id === COLOR_DESIGN_PACK)
-  for (const mood of MOODS) {
-    const look = MOOD_LOOKS[mood]
-    const seed = seedOverride ? Number(seedOverride) : (SEEDS[look] ?? 1)
-    const built = buildScene(look, design, seed, toolControls(look, design, seed, 16 / 9), 16 / 9)
+  const pictures = [
+    ...MOODS.map((mood) => {
+      const look = MOOD_LOOKS[mood]
+      const seed = seedOverride ? Number(seedOverride) : (SEEDS[look] ?? 1)
+      return { look, seed, src: moodPicture(mood), label: `${look} ${pack.id} s${seed}` }
+    }),
+    ...MOODS.flatMap((mood) =>
+      (MOOD_CHOICES[mood] ?? []).map((choice, index) => ({
+        look: MOOD_LOOKS[mood],
+        seed: choice.seed,
+        drag: choice.drag && clampDrag(choice.drag),
+        src: choicePicture(mood, index),
+        label: `${MOOD_LOOKS[mood]} ${choice.name} s${choice.seed}`,
+      })),
+    ),
+  ]
+  for (const { look, seed, drag, src, label } of pictures) {
+    const built = buildScene(look, design, seed, toolControls(look, design, seed, 16 / 9, drag), 16 / 9)
     const scene = withFilter(withColorMix(built, pack, defaultMix(pack)), { filter: 'none', strength: 0 })
     const image = await harness.render({ scene, ...LOOK_SIZE, supersample: 2 })
-    const file = path.join(outDir, `${fileName(look)}.webp`)
+    const file = path.join(outDir, path.basename(src))
     await raw(image).webp({ quality: 82 }).toFile(file)
-    written.push({ file, label: `${look} ${pack.id} s${seed}` })
+    written.push({ file, label })
   }
 } finally {
   await harness.close()
@@ -60,7 +75,7 @@ try {
 for (const { file } of written) console.log(path.relative(process.cwd(), file))
 
 if (sheetFile) {
-  const cols = written.length
+  const cols = MOODS.length
   const tileW = 192
   const tileH = 108
   const label = 18

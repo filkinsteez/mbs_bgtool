@@ -18,7 +18,8 @@ import { applyPanelValues, panelValues } from './history/panelValues'
 import { useHistory } from './history/useHistory'
 import { MixControl } from './MixControl'
 import { FormatPicker } from './FormatPicker'
-import { FilterPicker, MoodPicker, PackPicker } from './panelPickers'
+import { CHOICE_PATH, shownChoice, type MoodChoice } from './moodChoices'
+import { ChoicePicker, FilterPicker, MoodPicker, PackPicker } from './panelPickers'
 import { Preview } from './Preview'
 import { copyText, LINK_COPIED, LINK_NOT_COPIED, shareLink } from './share'
 import { customMix, isMoodId, parseQuery, randomSeed, sceneLook, toQuery, type SearchParams } from './state'
@@ -33,6 +34,8 @@ const EXPORT_FAILED_LABEL = 'Export failed'
  * color percentages the place of the mix's text field.
  */
 const MOOD_PATHS = ['mood']
+/** The options under the Mood tiles go between them and Shuffle. */
+const CHOICE_PATHS = [CHOICE_PATH]
 const PACK_PATHS = [PACK_DIAL_KEY]
 const MIX_PATHS = [MIX_DIAL_KEY]
 const SEED_PATHS = [SEED_DIAL_KEY]
@@ -200,6 +203,12 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
     setValue(SEED_DIAL_KEY, randomSeed(seed))
   }
 
+  /** An option under the Mood tiles: its seed and its line. A Contour option has no line, so it clears a dragged one. */
+  function choose(choice: MoodChoice) {
+    setValue(SEED_DIAL_KEY, choice.seed)
+    placeDrag(choice.drag && clampDrag(choice.drag))
+  }
+
   /** A new pack keeps Meta Blue's share, and its other colors share the rest evenly. */
   function choosePack(next: PackId) {
     if (next === pack) return
@@ -331,6 +340,11 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
               replace: true,
               card: 'mood',
               step: '2. Pick a mood',
+            },
+            {
+              paths: CHOICE_PATHS,
+              node: <ChoicePicker mood={mood} value={shownChoice(mood, seed, drag)} onChange={choose} />,
+              card: 'mood',
             },
             { paths: SEED_PATHS, node: shuffleButton, replace: true, card: 'mood' },
             {

@@ -16,9 +16,9 @@ export interface MoodChoice {
  */
 export const MOOD_CHOICES: Partial<Record<MoodId, readonly MoodChoice[]>> = {
   contour: [
-    { name: 'Loop end', seed: 11 },
-    { name: 'Bend', seed: 3 },
+    { name: 'Bend', seed: 12 },
     { name: 'Horizon', seed: 8 },
+    { name: 'Wash', seed: 27 },
   ],
   sunset: [
     { name: 'Rise', seed: 5 },
@@ -30,14 +30,20 @@ export const MOOD_CHOICES: Partial<Record<MoodId, readonly MoodChoice[]>> = {
 /** The title over each mood's options. */
 export const CHOICE_TITLES: Partial<Record<MoodId, string>> = { contour: 'Shape', sunset: 'Position' }
 
-/** Two lines as a link keeps them (`clampDrag`), or both missing. */
+/**
+ * The options' key in the panel, set on their tiles as `data-dial-path` (TilePicker). No DialKit control has it, so
+ * their slot sits right after the Mood tiles' (ToolPanel), and no link parameter has it either.
+ */
+export const CHOICE_PATH = 'choice'
+
+/** Whether two lines are the same once each is kept as a link keeps it (`clampDrag`); two missing lines are the same. */
 function sameLine(a: LightDrag | undefined, b: LightDrag | undefined): boolean {
   const [p, q] = [a && clampDrag(a), b && clampDrag(b)]
   if (!p || !q) return !p && !q
   return p.from[0] === q.from[0] && p.from[1] === q.from[1] && p.to[0] === q.to[0] && p.to[1] === q.to[1]
 }
 
-/** The option the picture shows: the mood's option with this seed and line, or null after Shuffle, a drag or another seed. */
+/** The option the picture shows: the mood's option with this seed and line, or null when none has them (after Shuffle or a drag). */
 export function shownChoice(mood: MoodId, seed: number, drag: LightDrag | undefined): MoodChoice | null {
   return MOOD_CHOICES[mood]?.find((choice) => choice.seed === seed && sameLine(choice.drag, drag)) ?? null
 }

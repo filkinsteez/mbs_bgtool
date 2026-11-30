@@ -12,7 +12,8 @@ const noPanel = () => undefined
 export interface PanelSlot {
   /**
    * Every path the control can have: when its path changes with the config, the panel holds the old one for a
-   * render, and a slot that misses it would move controls into the next group and rebuild them all.
+   * render, and a slot that misses it would move controls into the next group and rebuild them all. A slot whose paths
+   * no control has sits right after the slot before it.
    */
   paths: readonly string[]
   node: ReactNode
