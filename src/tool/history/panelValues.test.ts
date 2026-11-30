@@ -24,6 +24,16 @@ describe('panel values', () => {
     expect(none).not.toHaveProperty('density')
   })
 
+  it("gives a custom size's row the format and the size, and the panel shows them", () => {
+    const row = 'mood=rush&look=split&pack=bold&seed=5&format=custom&size=960x3840'
+    expect(panelValues(configOf(row))).toMatchObject({ format: 'custom', size: '960x3840' })
+    const id = 'history-custom-size-test'
+    DialStore.registerPanel(id, 'Test', configOf('mood=sunset&pack=bold&seed=3&format=16x9'))
+    applyPanelValues(id, panelValues(configOf(row)))
+    expect(DialStore.getValues(id)).toMatchObject({ format: 'custom', size: '960x3840' })
+    DialStore.unregisterPanel(id)
+  })
+
   it('sets a control the panel adds a moment later, such as the strength once a filter is on', () => {
     vi.useFakeTimers()
     const id = 'history-panel-values-test'

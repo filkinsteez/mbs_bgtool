@@ -1,7 +1,11 @@
-import { EXPORT_FORMATS, getPack, isPackId, type ExportFormat, type MoodId, type PackId, type RecipeId } from '@/light'
+import { EXPORT_FORMATS, FORMAT_SIZES, getPack, isPackId, type ExportFormat, type FrameSize, type MoodId, type PackId, type RecipeId } from '@/light'
 import { defaultMix, formatMix, parseMix, type ColorMix } from '@/light/color/mix'
 import { clampDrag, clampPoint, type LightDrag, type LightPoint } from './controls'
+import { clampSize, parseSize, sizeName } from './customSize'
 import { DEFAULT_FILTER, filterQuery, parseFilterQuery, type FilterChoice } from './filterControl'
+
+/** The Format list's choice: a ratio at 4K, a device, or a custom size (`custom`). */
+export type FormatChoice = ExportFormat | 'custom'
 
 /** What the panel and the URL set. Intensity, softness and the mood control are fixed per mood (`FIXED_CONTROLS`). */
 export interface ToolState {
@@ -10,8 +14,10 @@ export interface ToolState {
   look: RecipeId
   pack: PackId
   seed: number
-  /** A ratio at 4K or a device (`format=16x9` or `format=iphone-16` in the URL). */
-  format: ExportFormat
+  /** A ratio at 4K, a device or a custom size (`format=16x9`, `format=iphone-16` or `format=custom` in the URL). */
+  format: FormatChoice
+  /** The custom size in pixels, only with format `custom` (`size=1200x628` in the URL). */
+  size?: FrameSize
   /**
    * Each pack color's share of the picture, which the color stage gives the design (`mix=meta-blue:25,cyan:75` in the
    * URL, by color name; none for the pack's default mix).
@@ -41,12 +47,15 @@ export const MOOD_LOOKS: Readonly<Record<MoodId, RecipeId>> = {
   rush: 'rush.split',
 }
 
+/** The format a link without one, or with one the tool doesn't know, opens on. */
+const DEFAULT_FORMAT: ExportFormat = '16:9'
+
 export const DEFAULT_STATE: ToolState = {
   mood: 'sunset',
   look: MOOD_LOOKS.sunset,
   pack: 'bold',
   seed: 1,
-  format: '16:9',
+  format: DEFAULT_FORMAT,
   mix: defaultMix(getPack('bold')),
   ...DEFAULT_FILTER,
 }
@@ -57,6 +66,12 @@ export function isMoodId(value: unknown): value is MoodId {
 
 export function isExportFormat(value: unknown): value is ExportFormat {
   return typeof value === 'string' && (EXPORT_FORMATS as readonly string[]).includes(value)
+}
+
+/** The size the state draws and exports at, in pixels: its format's size, or the custom size. */
+export function frameSize({ format, size }: Pick<ToolState, 'format' | 'size'>): FrameSize {
+  if (format !== 'custom') return FORMAT_SIZES[format]
+  return size ?? FORMAT_SIZES[DEFAULT_FORMAT]
 }
 
 /** The look the picture draws: the mood's one look. */
@@ -118,12 +133,23 @@ function readParam(query: QueryInput, key: string): string | undefined {
 }
 
 const shortLook = (look: RecipeId) => look.slice(look.indexOf('.') + 1)
-/** A format as the link names it: `16x9` for 16:9, a device by its id (`iphone-16`). */
-const formatToQuery = (format: ExportFormat) => format.replace(':', 'x')
+/** A format as the link names it: `16x9` for 16:9, a device by its id (`iphone-16`), `custom` for a custom size. */
+const formatToQuery = (format: FormatChoice) => format.replace(':', 'x')
 
 /** The format a link's `format=` names: `16x9` or `16:9` for 16:9, a device by its id; undefined for anything else. */
 export function formatFromQuery(value: string | undefined): ExportFormat | undefined {
   return EXPORT_FORMATS.find((format) => value === format || value === formatToQuery(format))
+}
+
+/**
+ * The format and size a link (`format=` and `size=`) or the panel names: a ratio or a device, or `custom` with a size
+ * it can read (`1200x628`), brought within the limits (`clampSize`). Anything else, `custom` without a size it can read
+ * included, is 16:9.
+ */
+export function readFormat(format: unknown, size: unknown): Pick<ToolState, 'format' | 'size'> {
+  const custom = format === 'custom' ? parseSize(size) : undefined
+  if (custom) return { format: 'custom', size: clampSize(custom) }
+  return { format: (typeof format === 'string' ? formatFromQuery(format) : undefined) ?? DEFAULT_FORMAT }
 }
 
 /**
@@ -132,7 +158,7 @@ export function formatFromQuery(value: string | undefined): ExportFormat | undef
  * `contour=merged` open on the mood's merged look, and an old link with `rush=split` opens in Rush, whatever its mood.
  * Old links' `intensity`, `softness`, `horizon` and `light` are ignored, as the panel no longer sets them, and so is
  * their `colormix=`: the color stage is always on (owner, 2026-11-11). A link without `mix=`, or with one that doesn't
- * fit the pack, has the pack's default mix.
+ * fit the pack, has the pack's default mix. A custom size comes as `format=custom&size=1200x628` (`readFormat`).
  */
 export function parseQuery(query: QueryInput): ToolState {
   const moodParam = readParam(query, 'mood')
@@ -140,14 +166,13 @@ export function parseQuery(query: QueryInput): ToolState {
   const packParam = readParam(query, 'pack')
   const pack = packParam && isPackId(packParam) ? packParam : DEFAULT_STATE.pack
   const seed = readSeed(readParam(query, 'seed'), DEFAULT_STATE.seed)
-  const format = formatFromQuery(readParam(query, 'format'))
   const drag = parseDrag(readParam(query, 'from'), readParam(query, 'to'))
   return {
     mood,
     look: MOOD_LOOKS[mood],
     pack,
     seed,
-    format: format ?? DEFAULT_STATE.format,
+    ...readFormat(readParam(query, 'format'), readParam(query, 'size')),
     mix: parseMix(getPack(pack), readParam(query, 'mix')),
     ...(drag ? { drag } : {}),
     ...parseFilterQuery(query),
@@ -156,7 +181,8 @@ export function parseQuery(query: QueryInput): ToolState {
 
 /**
  * The URL query (without "?") that reproduces the state. The mix's and the line's commas are left as they are, so the
- * link stays readable. The filter goes last, and only when one is on.
+ * link stays readable. A custom size follows the format (`format=custom&size=1200x628`). The filter goes last, and
+ * only when one is on.
  */
 export function toQuery(state: ToolState): string {
   const head = new URLSearchParams([
@@ -170,6 +196,7 @@ export function toQuery(state: ToolState): string {
   const tail = new URLSearchParams([
     ['seed', String(state.seed)],
     ['format', formatToQuery(state.format)],
+    ...(state.format === 'custom' ? [['size', sizeName(frameSize(state))]] : []),
   ]).toString()
   return [head, mix ? `mix=${mix}` : null, line, tail, filterQuery(state)].filter(Boolean).join('&')
 }

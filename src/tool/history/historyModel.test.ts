@@ -95,6 +95,19 @@ describe('history', () => {
     expect(designOf(query(1))).not.toBe(designOf(query(1).replace('mood=contour&look=halo', 'mood=sunset&look=bands')))
   })
 
+  it('tells custom sizes apart, and keeps one custom size one design in every pack', () => {
+    const custom = query(1).replace('format=16x9', 'format=custom&size=1200x628')
+    expect(designOf(custom)).not.toBe(designOf(query(1)))
+    expect(designOf(custom)).not.toBe(designOf(custom.replace('1200x628', '1080x1080')))
+    expect(designOf(custom)).toBe(designOf(custom.replace('pack=bold', 'pack=atmospheric')))
+    expect(designOf(custom)).toBe(designOf(`${custom}&filter=grain&strength=0.3`))
+    const square = custom.replace('1200x628', '1080x1080')
+    const primary = custom.replace('pack=bold', 'pack=primary')
+    const history = add(add(add(EMPTY_HISTORY, custom), square), primary)
+    expect(queries(history)).toEqual([square, primary])
+    expect(shown(history)).toBe(primary)
+  })
+
   it('shows a clicked entry without adding one, and Cmd+Z returns to where the click came from', () => {
     let history = add(add(add(EMPTY_HISTORY, query(1)), query(2)), query(3))
     const first = history.entries.at(-1)!

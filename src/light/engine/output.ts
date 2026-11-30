@@ -475,8 +475,11 @@ export const OUTPUT_FILTER_SHADERS: readonly string[] = [
 /** Samples per axis averaged into each texel of a filter's frame source, unless the filter sets its own (at most 8). */
 const SOURCE_SAMPLES = 4
 const MAX_SOURCE_SAMPLES = 8
-/** A frame source's longest side in texels: Pixel at Density 1 needs 641 for the tallest phone format (Android Compact). */
-export const MAX_SOURCE_SIDE = 1024
+/**
+ * A frame source's longest side in texels: Pixel at Density 1 needs 641 for the tallest phone format (Android Compact)
+ * and 1152 for a custom size at the longest ratio, 4 to 1 (src/tool/customSize.ts).
+ */
+export const MAX_SOURCE_SIDE = 1152
 
 export interface OutputFilterPass {
   /** Fragment shader of the output pass with the stages that are on. */

@@ -16,6 +16,7 @@ const SLOTS = [
   { paths: ['seed'], replace: true, card: 'mood' },
   { paths: ['filter'], replace: true, card: 'filter', step: '3. Apply a filter' },
   { paths: ['format'], replace: true, card: 'export', step: '4. Export' },
+  { paths: ['size'], replace: true, card: 'export' },
   { paths: ['export'], card: 'export' },
 ]
 
@@ -44,14 +45,14 @@ describe('tool panel layout', () => {
       { card: 'colors', shows: ['colors', 'mix'] },
       { card: 'mood', shows: ['mood', CHOICE_PATH, 'seed'] },
       { card: 'filter', shows: ['filter'] },
-      { card: 'export', shows: ['format', 'export'] },
+      { card: 'export', shows: ['format', 'size', 'export'] },
     ])
     const off = panelSteps(offBlocks, SLOTS)
     expect(stepShows(paths(), off)).toEqual([
       { title: '1. Pick a color pack', shows: ['colors', 'mix'] },
       { title: '2. Pick a mood', shows: ['mood', CHOICE_PATH, 'seed'] },
       { title: '3. Apply a filter', shows: ['filter'] },
-      { title: '4. Export', shows: ['format', 'export'] },
+      { title: '4. Export', shows: ['format', 'size', 'export'] },
     ])
 
     DialStore.updatePanel(id, 'Check', buildDialConfig(DEFAULT_STATE, 'Export', 'grain'))

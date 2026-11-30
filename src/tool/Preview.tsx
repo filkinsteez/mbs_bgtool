@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
-import { FORMAT_SIZES, type ExportFormat, type Scene } from '@/light'
+import { frameAspect, type FrameSize, type Scene } from '@/light'
 import { clampPoint, type LightDrag, type LightPoint } from './controls'
 import { thumbnailOf } from './history/thumbnail'
 import { PreviewLoop } from './previewLoop'
@@ -37,8 +37,7 @@ interface Press {
   dragging: boolean
 }
 
-function fitBox(stage: Box, aspect: ExportFormat): Box {
-  const frame = FORMAT_SIZES[aspect]
+function fitBox(stage: Box, frame: FrameSize): Box {
   const scale = Math.min(
     Math.max(1, stage.width - 2 * STAGE_PADDING) / frame.width,
     Math.max(1, stage.height - 2 * STAGE_PADDING) / frame.height,
@@ -94,8 +93,8 @@ const sizeKey = (size: Box) => `${size.width}x${size.height}`
 
 export interface PreviewProps {
   scene: Scene
-  /** The format, which sets the frame's shape. */
-  aspect: ExportFormat
+  /** The export's size in pixels (the format's, or the custom size), which sets the frame's shape. */
+  exportSize: FrameSize
   paused: boolean
   /** Shows the drag hint on the image once the image is drawn. */
   hint: boolean
@@ -112,7 +111,7 @@ export interface PreviewProps {
   onSettle?: (scene: Scene, thumb: string) => void
 }
 
-export function Preview({ scene, aspect, paused, hint, onDrag, onDragging, onReset, onSettle }: PreviewProps) {
+export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, onReset, onSettle }: PreviewProps) {
   const stageRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const lineRefs = useRef<(SVGLineElement | null)[]>([])
@@ -134,9 +133,9 @@ export function Preview({ scene, aspect, paused, hint, onDrag, onDragging, onRes
   const [shownBox, setShownBox] = useState<Box | null>(null)
   const [cantDraw, setCantDraw] = useState(false)
   const showDragHint = hint && !cantDraw && shownBox !== null
-  // Every frame is drawn with the format's own aspect, which a box in whole pixels only comes near.
-  const formatAspect = FORMAT_SIZES[aspect].width / FORMAT_SIZES[aspect].height
-  const target = stage ? fitBox(stage, aspect) : null
+  // Every frame is drawn with the aspect the export has, which a box in whole pixels only comes near.
+  const formatAspect = frameAspect(exportSize.width, exportSize.height)
+  const target = stage ? fitBox(stage, exportSize) : null
   const boxWidth = target?.width ?? 0
   const boxHeight = target?.height ?? 0
   // The frame keeps the size of the image it shows until the image for the new size is drawn, so a new format or a

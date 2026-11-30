@@ -27,13 +27,24 @@ describe('seed slider in the panel', () => {
 })
 
 describe('panel controls', () => {
-  it('run in step order: the pack and its mix, the mood and Shuffle, the filter, the format and Export, with no Look or light Strength', () => {
+  it('run in step order: the pack and its mix, the mood and Shuffle, the filter, the format, its custom size and Export, with no Look or light Strength', () => {
     const id = 'order-check'
     const paths = () => DialStore.getPanel(id)!.controls.map((control) => control.path)
     DialStore.registerPanel(id, 'Check', buildDialConfig(DEFAULT_STATE, 'Export', 'grain'))
-    expect(paths()).toEqual(['colors', 'mix', 'mood', 'seed', 'filter', 'density', 'format', 'export'])
+    expect(paths()).toEqual(['colors', 'mix', 'mood', 'seed', 'filter', 'density', 'format', 'size', 'export'])
     DialStore.updatePanel(id, 'Check', buildDialConfig(DEFAULT_STATE, 'Export', 'none'))
-    expect(paths()).toEqual(['colors', 'mix', 'mood', 'seed', 'filter', 'format', 'export'])
+    expect(paths()).toEqual(['colors', 'mix', 'mood', 'seed', 'filter', 'format', 'size', 'export'])
+    DialStore.unregisterPanel(id)
+  })
+
+  it("keep a custom size the panel is given, and read it back with the format", () => {
+    const id = 'size-check'
+    DialStore.registerPanel(id, 'Check', buildDialConfig(parseQuery({ format: 'custom', size: '1200x628' }), 'Export', 'none'))
+    expect(DialStore.getValues(id)).toMatchObject({ format: 'custom', size: '1200x628' })
+    DialStore.updateValues(id, { size: '640x2560' })
+    expect(readToolState(DialStore.getValues(id), 'sunset')).toMatchObject({ format: 'custom', size: { width: 640, height: 2560 } })
+    DialStore.updateValues(id, { format: '1:1' })
+    expect(readToolState(DialStore.getValues(id), 'sunset')).not.toHaveProperty('size')
     DialStore.unregisterPanel(id)
   })
 

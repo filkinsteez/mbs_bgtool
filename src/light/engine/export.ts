@@ -9,11 +9,13 @@ export {
   EXPORT_FORMATS,
   EXPORT_SIZES,
   FORMAT_SIZES,
+  frameAspect,
   isDeviceFormat,
   type DeviceFormat,
   type DeviceFrame,
   type ExportAspect,
   type ExportFormat,
+  type FrameSize,
 } from './frame'
 
 export interface ExportRequest {

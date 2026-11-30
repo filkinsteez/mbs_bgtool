@@ -16,6 +16,15 @@ describe('the Share link', () => {
     )
   })
 
+  it('carries a custom size, which the link opens on', () => {
+    const query = 'mood=rush&look=split&pack=atmospheric&seed=2&format=custom&size=1200x628'
+    const state = parseQuery(new URLSearchParams(query))
+    const link = shareLink(PAGE, toQuery(state))
+    expect(link).toBe(`https://backgrounds.example.com/?${query}`)
+    expect(parseQuery(new URL(link).searchParams)).toEqual(state)
+    expect(state).toMatchObject({ format: 'custom', size: { width: 1200, height: 628 } })
+  })
+
   it('says Link copied, or that it could not copy', () => {
     expect([LINK_COPIED, LINK_NOT_COPIED]).toEqual(['Link copied', "Couldn't copy link"])
   })

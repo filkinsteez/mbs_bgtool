@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { exportFileName, type Scene } from '@/light'
-import { controlNameParts, type NamedControls } from './exportImage'
+import { exportFileName, exportSize, type Scene } from '@/light'
+import { controlNameParts, exportRequest, type NamedControls } from './exportImage'
 
 const scene = (recipe: Scene['recipe'], seed: number, output: Scene['output'] = {}): Scene => ({ recipe, seed, colors: [], params: {}, lens: {}, output })
 
@@ -9,6 +9,19 @@ describe('export file names', () => {
     expect(exportFileName({ id: 'tool', pack: 'bold', scene: scene('sunset.ramp', 3, { grain: 0.5 }) }, '16x9', controlNameParts({}))).toBe(
       'sunset.ramp-bold-16x9-seed3-grain50.jpg',
     )
+  })
+
+  it('name a custom size by its width and height, and a format by its name', () => {
+    const custom = exportRequest({ width: 1200, height: 628 })
+    expect(custom).toEqual({ width: 1200, height: 628 })
+    expect(exportSize(custom)).toEqual({ width: 1200, height: 628, label: '1200x628' })
+    expect(exportFileName({ id: 'tool', pack: 'bold', scene: scene('sunset.merged', 1) }, exportSize(custom).label, controlNameParts({ mix: 'meta-blue:25,cyan:75' }))).toBe(
+      'sunset.merged-bold-1200x628-seed1-mix-meta-blue25,cyan75.jpg',
+    )
+    expect(exportSize(exportRequest({ width: 960, height: 3840 })).label).toBe('960x3840')
+    expect(exportRequest('16:9')).toEqual({ aspect: '16:9' })
+    expect(exportSize(exportRequest('16:9'))).toEqual({ width: 3840, height: 2160, label: '16x9' })
+    expect(exportSize(exportRequest('iphone-16'))).toEqual({ width: 1179, height: 2556, label: 'iphone-16' })
   })
 
   it('leave out Intensity, Softness and the mood control, which the panel no longer sets', () => {

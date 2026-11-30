@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { FORMAT_SIZES, type ExportFormat } from '@/light'
+import { FORMAT_SIZES, type FrameSize } from '@/light'
 import { FORMAT_GROUPS, formatName } from './dialConfig'
+import type { FormatChoice } from './state'
 
 /** DialKit's chevron, as its selects draw it. */
 const CHEVRON = 'M6 9.5L12 15.5L18 9.5'
@@ -14,9 +15,8 @@ const LIST_GAP = 6
 
 const OPTIONS = FORMAT_GROUPS.flatMap(({ options }) => options)
 
-/** A format's icon: a rectangle in its aspect ratio whose long side fills the icon's box. */
-export function formatShapeStyle(format: ExportFormat): CSSProperties {
-  const { width, height } = FORMAT_SIZES[format]
+/** A format's icon: a rectangle in the aspect ratio of its size whose long side fills the icon's box. */
+export function formatShapeStyle({ width, height }: FrameSize): CSSProperties {
   const long = Math.max(width, height)
   return {
     width: `calc(var(--format-shape-box) * ${width / long})`,
@@ -58,10 +58,10 @@ export function findOption(labels: readonly string[], typed: string, active: num
 
 const LABELS = OPTIONS.map((option) => option.label)
 
-function FormatIcon({ format }: { format: ExportFormat }) {
+function FormatIcon({ size }: { size: FrameSize }) {
   return (
     <span className="tool-format-icon" aria-hidden="true">
-      <span className="tool-format-shape" style={formatShapeStyle(format)} />
+      <span className="tool-format-shape" style={formatShapeStyle(size)} />
     </span>
   )
 }
@@ -70,11 +70,13 @@ function FormatIcon({ format }: { format: ExportFormat }) {
  * The Format dropdown (owner, 2026-11-17: "for sizes, lets change to a drop down", and at 12:16 PM: "for resolutions
  * can we add lil icons on the left that are a preview of each aspect ratio. also give the 16:9, 9:16, etc section a
  * header"). The row is drawn as DialKit's selects are: its name on the left, and the chosen format's icon and name on
- * the right (the row is too narrow for the sizes). It opens a list of the ratios under "Aspect ratio" and the devices
- * under Figma's Phone, Tablet and Desktop, each with its icon and size. The list keeps to the panel's width, opens on
- * whichever side of the row has more room in the panel, and scrolls when it is taller than that room.
+ * the right (the row is too narrow for the sizes). It opens a list of the ratios under "Aspect ratio", the devices
+ * under Figma's Phone, Tablet and Desktop, each with its icon and size, and "Custom size" under "Custom". The list
+ * keeps to the panel's width, opens on whichever side of the row has more room in the panel, and scrolls when it is
+ * taller than that room. `customSize` is the size Custom stands for, which its icon shows: the custom size while it is
+ * chosen, and otherwise the frame shown, which picking Custom starts from.
  */
-export function FormatPicker({ value, onChange }: { value: ExportFormat; onChange: (format: ExportFormat) => void }) {
+export function FormatPicker({ value, customSize, onChange }: { value: FormatChoice; customSize: FrameSize; onChange: (format: FormatChoice) => void }) {
   const id = useId()
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
@@ -85,6 +87,7 @@ export function FormatPicker({ value, onChange }: { value: ExportFormat; onChang
   const typedRef = useRef({ text: '', at: 0 })
   const chosen = Math.max(0, OPTIONS.findIndex((option) => option.value === value))
   const optionId = (index: number) => `${id}-option-${index}`
+  const sizeOf = (format: FormatChoice) => (format === 'custom' ? customSize : FORMAT_SIZES[format])
 
   function openList() {
     const row = rootRef.current?.getBoundingClientRect()
@@ -182,7 +185,7 @@ export function FormatPicker({ value, onChange }: { value: ExportFormat; onChang
           Format
         </span>
         <span className="tool-format-value">
-          <FormatIcon format={value} />
+          <FormatIcon size={sizeOf(value)} />
           <span className="dialkit-select-value" id={`${id}-value`}>
             {formatName(value)}
           </span>
@@ -234,7 +237,7 @@ export function FormatPicker({ value, onChange }: { value: ExportFormat; onChang
                     onPointerMove={() => index !== active && setActive(index)}
                     onClick={() => pick(index)}
                   >
-                    <FormatIcon format={option.value} />
+                    <FormatIcon size={sizeOf(option.value)} />
                     <span className="tool-format-option-label">{option.label}</span>
                     {option.value === value && (
                       <svg className="tool-format-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

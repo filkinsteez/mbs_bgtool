@@ -5,11 +5,23 @@ import '@/styles/dial-panel.css'
 import '@/styles/tool.css'
 import { DialStore, useDialKitController } from 'dialkit'
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { FORMAT_SIZES, getPack, type ExportFormat, type PackId } from '@/light'
+import { frameAspect, getPack, type PackId } from '@/light'
 import { mixForPack } from '@/light/color/mix'
 import { COLOR_DESIGN_PACK, withColorMix } from '@/light/color/stage'
 import { buildScene, clampDrag, keepsLine, toolControls, type LightDrag } from './controls'
-import { buildDialConfig, MIX_DIAL_KEY, mixPanelValue, PACK_DIAL_KEY, PANEL_ID, PANEL_NAME, panelLabels, readToolState, SEED_DIAL_KEY } from './dialConfig'
+import { clampSize, sizeName } from './customSize'
+import {
+  buildDialConfig,
+  MIX_DIAL_KEY,
+  mixPanelValue,
+  PACK_DIAL_KEY,
+  PANEL_ID,
+  PANEL_NAME,
+  panelLabels,
+  readToolState,
+  SEED_DIAL_KEY,
+  SIZE_DIAL_KEY,
+} from './dialConfig'
 import { exportImage } from './exportImage'
 import { FILTER_DIAL_KEY, readChoice, withFilter } from './filterControl'
 import { panelAccessFor, usePanelAccess } from './panelAccess'
@@ -22,7 +34,8 @@ import { CHOICE_PATH, shownChoice, type MoodChoice } from './moodChoices'
 import { ChoicePicker, FilterPicker, MoodPicker, PackPicker } from './panelPickers'
 import { Preview } from './Preview'
 import { copyText, LINK_COPIED, LINK_NOT_COPIED, shareLink } from './share'
-import { customMix, isMoodId, parseQuery, randomSeed, sceneLook, toQuery, type SearchParams } from './state'
+import { SizeFields } from './SizeFields'
+import { customMix, frameSize, isMoodId, parseQuery, randomSeed, sceneLook, toQuery, type FormatChoice, type SearchParams, type ToolState } from './state'
 import { ToolPanel } from './ToolPanel'
 import { usePictureMix } from './usePictureMix'
 
@@ -41,6 +54,8 @@ const MIX_PATHS = [MIX_DIAL_KEY]
 const SEED_PATHS = [SEED_DIAL_KEY]
 const FILTER_PATHS = [FILTER_DIAL_KEY]
 const FORMAT_PATHS = ['format']
+/** The Width and Height fields take the place of the custom size's text field. */
+const SIZE_PATHS = [SIZE_DIAL_KEY]
 /** Share goes under Export, in the same step. */
 const EXPORT_PATHS = ['export']
 const URL_DELAY_MS = 200
@@ -57,14 +72,20 @@ const readNoMood = () => undefined
 
 const nextPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
 
-/** Width / height of the format's frame; recipes with `compose` lay out the scene for it. */
-const frameAspect = (format: ExportFormat) => FORMAT_SIZES[format].width / FORMAT_SIZES[format].height
+/**
+ * Width / height of the frame the state draws, as the export's renderer sees it (`frameAspect` of the export size);
+ * recipes with `compose` lay out the scene for it.
+ */
+function stateAspect(state: Pick<ToolState, 'format' | 'size'>): number {
+  const { width, height } = frameSize(state)
+  return frameAspect(width, height)
+}
 
 const isTextField = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea') !== null)
 
-/** The panel's sliders, tiles, buttons and the Format dropdown's list. */
-const PANEL_CONTROL = '.dialkit-slider-wrapper, button, [role="button"], [role="listbox"]'
+/** The panel's sliders, tiles, buttons, the Format dropdown's list and the Width and Height fields. */
+const PANEL_CONTROL = '.dialkit-slider-wrapper, button, [role="button"], [role="listbox"], input'
 
 const inControl = (target: EventTarget | null) => target instanceof Element && target.closest(PANEL_CONTROL) !== null
 
@@ -102,17 +123,18 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
   const state = { ...readToolState(dial.values, mood), drag }
   const query = toQuery(state)
   const { look, pack, seed, format, filter, strength, asymmetrical, mix } = state
+  const frame = frameSize(state)
+  const aspect = stateAspect(state)
   const drawn = sceneLook(state)
   // Every pack draws one design, and the color stage gives it the pack's colors and the mix (always on, owner 2026-11-11).
   const pictureMix = usePictureMix(mixPanelValue(mix))
   const shares = pictureMix.shares
   const scene = useMemo(() => {
-    const aspect = frameAspect(format)
     const design = getPack(COLOR_DESIGN_PACK)
     const controls = toolControls(drawn, design, seed, aspect, drag)
     const built = buildScene(drawn, design, seed, controls, aspect)
     return withFilter(withColorMix(built, getPack(pack), { shares: shares.split(',').map(Number) }), { filter, strength, asymmetrical })
-  }, [drawn, pack, seed, drag, format, filter, strength, asymmetrical, shares])
+  }, [drawn, pack, seed, drag, aspect, filter, strength, asymmetrical, shares])
 
   const labels = useMemo(() => panelLabels(chosenFilter), [chosenFilter])
   const access = useMemo(
@@ -169,12 +191,13 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
   useEffect(() => DialStore.subscribe(PANEL_ID, () => onPanelChange()), [])
 
   // A new look, pack, seed or format keeps the line when the new scene's light can come near its start. A Contour light
-  // whose new path passes far from the start would only reach an end of its track, so there the line goes.
-  const sceneKey = `${look}|${pack}|${seed}|${format}`
+  // whose new path passes far from the start would only reach an end of its track, so there the line goes. A format
+  // counts by the frame's aspect, so a custom size counts too.
+  const sceneKey = `${look}|${pack}|${seed}|${aspect}`
   const sceneKeyRef = useRef(sceneKey)
   const followScene = useEffectEvent(() => {
     const current = dragRef.current
-    if (current && !keepsLine(drawn, getPack(COLOR_DESIGN_PACK), seed, frameAspect(format), current.from)) placeDrag(undefined)
+    if (current && !keepsLine(drawn, getPack(COLOR_DESIGN_PACK), seed, aspect, current.from)) placeDrag(undefined)
   })
 
   useEffect(() => {
@@ -190,7 +213,7 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
   function showState(target: string): string {
     const next = parseQuery(new URLSearchParams(target))
     panelMoodRef.current = next.mood
-    sceneKeyRef.current = `${next.look}|${next.pack}|${next.seed}|${next.format}`
+    sceneKeyRef.current = `${next.look}|${next.pack}|${next.seed}|${stateAspect(next)}`
     placeDrag(next.drag)
     setDragHint(false)
     applyPanelValues(PANEL_ID, panelValues(buildDialConfig(next, exportLabel, next.filter)))
@@ -215,6 +238,12 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
     DialStore.updateValues(PANEL_ID, { [PACK_DIAL_KEY]: next, [MIX_DIAL_KEY]: mixPanelValue(mixForPack(getPack(pack), mix, getPack(next))) })
   }
 
+  /** Custom size starts at the size of the frame shown, so the picture stays as it is until Width or Height changes. */
+  function chooseFormat(next: FormatChoice) {
+    if (next === 'custom') DialStore.updateValues(PANEL_ID, { format: next, [SIZE_DIAL_KEY]: sizeName(clampSize(frame)) })
+    else setValue('format', next)
+  }
+
   const onUndoKey = useEffectEvent((event: KeyboardEvent) => {
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== 'z' || isTextField(event.target)) return
     if (event.shiftKey ? history.redo() : history.undo()) event.preventDefault()
@@ -236,7 +265,7 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
     setExportStatus('busy')
     try {
       await nextPaint()
-      const outcome = await exportImage(scene, pack, format, { drag, mix: customMix(state) })
+      const outcome = await exportImage(scene, pack, format === 'custom' ? frame : format, { drag, mix: customMix(state) })
       console.info('Exported', outcome)
       setExportStatus('idle')
     } catch (error) {
@@ -281,7 +310,7 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
       <div className="tool-view">
         <Preview
           scene={scene}
-          aspect={format}
+          exportSize={frame}
           paused={exportStatus === 'busy'}
           hint={dragHint}
           onDrag={dragLine}
@@ -356,10 +385,16 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
             },
             {
               paths: FORMAT_PATHS,
-              node: <FormatPicker value={format} onChange={(next) => setValue('format', next)} />,
+              node: <FormatPicker value={format} customSize={frame} onChange={chooseFormat} />,
               replace: true,
               card: 'export',
               step: '4. Export',
+            },
+            {
+              paths: SIZE_PATHS,
+              node: format === 'custom' ? <SizeFields size={frame} onChange={(next) => setValue(SIZE_DIAL_KEY, sizeName(next))} /> : null,
+              replace: true,
+              card: 'export',
             },
             { paths: EXPORT_PATHS, node: shareButton, card: 'export' },
           ]}

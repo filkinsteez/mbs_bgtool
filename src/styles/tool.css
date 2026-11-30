@@ -651,6 +651,41 @@
 }
 
 /*
+ * The custom size's Width and Height (SizeFields), under the Format dropdown while Custom size is chosen: DialKit's
+ * text field rows, as far apart as the card's other rows, each with its number on the right and "px" after it.
+ */
+.tool-size {
+  display: flex;
+  flex-direction: column;
+  gap: var(--card-gap);
+}
+
+.tool-size-row {
+  gap: 4px;
+  cursor: text;
+  transition: background 0.15s;
+}
+
+.tool-size-row:hover {
+  background: var(--dial-surface-hover);
+}
+
+.tool-size-row:focus-within {
+  background: var(--dial-surface-active);
+}
+
+.tool-size-row > .dialkit-text-input {
+  font-variant-numeric: tabular-nums;
+}
+
+.tool-size-unit {
+  flex: none;
+  color: var(--dial-text-tertiary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/*
  * The toast after Share (owner, 2026-11-17), just above the bottom of the preview. It sits in a box with no height
  * between the preview and the history, so it takes no room from either. It is drawn outside DialKit's root, so
  * DialKit's dropdown look is written out, as for the info tip.

@@ -7,9 +7,10 @@ import type { FrameSize } from '@/light'
 export const SIDE_MIN = 64
 export const SIDE_MAX = 3840
 /**
- * The long side is at most this many times the short side, wide or tall. Past about 5 to 1 the moods break: Sunrise's
- * colors meet through brown along a straight dark wedge, Contour's rim gets a blot of light, and tall Sunrise and Rush
- * get blocky, blotchy bands.
+ * The long side is at most this many times the short side, wide or tall: the widest frame every mood still draws well
+ * (scripts/light/custom-sizes.mjs). At 5 to 1 Contour's rim gets a blot of light and a patch of red with a hard edge,
+ * and Sunrise's colors meet through brown beside a straight dark edge; from 6 to 1 tall Sunrise gets stepped bands and
+ * tall Rush gets blotches.
  */
 export const RATIO_MAX = 4
 

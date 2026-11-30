@@ -5,10 +5,10 @@ export const STEP_LIMIT = 50
 
 /**
  * The URL query parameters that make a design: the same mood, look, seed and format give the same layout in every
- * pack (owner, 2026-11-09, 5:58 PM). A change of anything else (the pack, the filter and its strength, the dragged
- * line) updates the shown design's entry instead of adding one.
+ * pack (owner, 2026-11-09, 5:58 PM), and a custom format's size counts as part of its format. A change of anything
+ * else (the pack, the filter and its strength, the dragged line) updates the shown design's entry instead of adding one.
  */
-export const DESIGN_PARAMS = ['mood', 'look', 'seed', 'format'] as const
+export const DESIGN_PARAMS = ['mood', 'look', 'seed', 'format', 'size'] as const
 
 /** One design in the history: the tool state last shown with it, as its URL query, and a small JPEG of it. */
 export interface HistoryEntry {
@@ -34,7 +34,7 @@ export type HistoryPlace = Omit<History, 'entries'>
 
 export const EMPTY_HISTORY: History = { entries: [], current: null, back: [], forward: [] }
 
-/** A query's design: its mood, look, seed and format. */
+/** A query's design: its mood, look, seed and format, with a custom format's size. */
 export function designOf(query: string): string {
   const params = new URLSearchParams(query)
   return DESIGN_PARAMS.map((key) => params.get(key) ?? '').join('|')

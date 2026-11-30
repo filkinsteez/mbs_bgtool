@@ -14,6 +14,7 @@ export {
   exportFileName,
   exportPreset,
   exportSize,
+  frameAspect,
   isDeviceFormat,
   type DeviceFormat,
   type DeviceFrame,
@@ -21,6 +22,7 @@ export {
   type ExportFormat,
   type ExportRequest,
   type ExportResult,
+  type FrameSize,
 } from './engine/export'
 export { defaultParams, resolveScene, coerceParam, type ResolvedScene, type SceneInput } from './engine/resolve'
 export { toneCurve } from './engine/output'

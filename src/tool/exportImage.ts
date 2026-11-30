@@ -1,4 +1,4 @@
-import { exportPreset, type ControlValues, type ExportFormat, type PackId, type Scene } from '@/light'
+import { exportPreset, type ControlValues, type ExportFormat, type ExportRequest, type FrameSize, type PackId, type Scene } from '@/light'
 import { clampDrag } from './controls'
 
 export interface ExportOutcome {
@@ -47,22 +47,32 @@ function download(blob: Blob, fileName: string): void {
 }
 
 /**
- * Renders the scene at the format's size (4K for a ratio, the screen's pixels for a device) at 2x and downloads it;
- * retries at 1x if 2x fails. The file name names the format (`16x9`, `iphone-16`) and, given the controls, their values.
+ * The export's size and the name it gives the file: a format's size by the format (`16x9`, `iphone-16`), or a custom
+ * size in pixels by its width and height (`1200x628`).
  */
-export async function exportImage(scene: Scene, pack: PackId, aspect: ExportFormat, controls?: NamedControls): Promise<ExportOutcome> {
+export function exportRequest(format: ExportFormat | FrameSize): Pick<ExportRequest, 'aspect' | 'width' | 'height'> {
+  return typeof format === 'string' ? { aspect: format } : { width: format.width, height: format.height }
+}
+
+/**
+ * Renders the scene at the format's size (4K for a ratio, the screen's pixels for a device) or at a custom size, at 2x,
+ * and downloads it; retries at 1x if 2x fails. The file name names the format (`16x9`, `iphone-16`) or the custom size
+ * (`1200x628`) and, given the controls, their values.
+ */
+export async function exportImage(scene: Scene, pack: PackId, format: ExportFormat | FrameSize, controls?: NamedControls): Promise<ExportOutcome> {
   const preset = { id: 'tool', pack, scene }
   const nameParts = controls ? controlNameParts(controls) : []
+  const size = exportRequest(format)
   const start = performance.now()
   let supersample: 1 | 2 = 2
   let retryReason: string | undefined
   let result
   try {
-    result = await exportPreset(preset, { aspect, supersample: 2, nameParts })
+    result = await exportPreset(preset, { ...size, supersample: 2, nameParts })
   } catch (error) {
     retryReason = error instanceof Error ? error.message : String(error)
     supersample = 1
-    result = await exportPreset(preset, { aspect, supersample: 1, nameParts })
+    result = await exportPreset(preset, { ...size, supersample: 1, nameParts })
   }
   download(result.blob, result.fileName)
   return { fileName: result.fileName, width: result.width, height: result.height, supersample, ms: performance.now() - start, retryReason }
