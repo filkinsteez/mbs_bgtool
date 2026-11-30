@@ -287,6 +287,25 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
   (`format=iphone-16`), and old links (`format=16x9`) open as before. The
   preview draws every format with the format's exact aspect, so it
   matches the export also for devices whose shapes differ by under 1 %.
+- Format has a custom size (stakeholders, 2026-11-23: "I think we should
+  add device sizes as well for product teams. Maybe we add a custom size
+  for those odd layouts?"; approved by the owner on 2026-11-24). The list
+  ends with "Custom size" under the header "Custom". Picking it shows
+  Width and Height fields in pixels under Format in the step 4 card, rows
+  of the same height as the others, starting at the size of the frame
+  shown. Each side is 64 to 3840 px in whole pixels, and the long side is
+  at most 4 times the short side: at 5 to 1 Contour's rim gets a blot of
+  light and Sunrise's colors meet through brown
+  (`scripts/light/custom-sizes.mjs`). A field takes what is typed on
+  Enter or when it loses focus, as the nearest side it can be; an empty
+  field, or text that isn't a number, goes back to the side it had; the
+  arrow keys move a side by a pixel, 10 with Shift. The closed dropdown
+  reads "Custom size" with an icon in the size's shape, since the fields
+  under it show the size. The link is `format=custom&size=1200x628`, and
+  old links open as before. History rows and Share keep the size, the
+  history waits while a field has focus so a typed size makes one entry,
+  and the export file is named by the size
+  (`sunset.merged-bold-1200x628-seed1.jpg`).
 - Share sits under Export (owner, 2026-11-17 11:38 AM: "below export put
   another button called "Share" which just copies the link with a little
   toast that says link copied"). It copies the link to what the panel
