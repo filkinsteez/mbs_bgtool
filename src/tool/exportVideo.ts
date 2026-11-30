@@ -3,19 +3,9 @@ import { exportFileName, exportSize, LightRenderer, type ExportRequest, type Pac
 import { frameAspect, type FrameSize } from '@/light/engine/frame'
 import type { LightDrag } from './controls'
 import { controlNameParts, download, type NamedControls } from './exportImage'
-import { easedProgress, lineAt, MOTION_FPS, MOTION_FRAMES, MOTION_SECONDS, startShare } from './motion'
-import {
-  drawPixelsWith,
-  keepPace,
-  keptPace,
-  measurePace,
-  nextTask,
-  paceKey,
-  renderWhenReady,
-  shareAt,
-  throwIfAborted,
-  type DrawPixels,
-} from './motionPace'
+import { MOTION_FPS, MOTION_FRAMES, MOTION_SECONDS, startShare } from './motion'
+import { drawPixelsWith, keepPace, keptPace, measurePace, nextTask, paceKey, renderWhenReady, throwIfAborted, type DrawPixels } from './motionPace'
+import { lineAtTime } from './motionTimeline'
 
 /**
  * The video's long side in pixels. A 4K video at the export's 2x takes up to 0.6 s a frame in Contour, about three times
@@ -185,10 +175,10 @@ async function encoderConfig(width: number, height: number, deps: VideoDeps): Pr
 }
 
 /**
- * Renders the motion Play shows offscreen frame by frame, in the export's shape up to VIDEO_LONG_SIDE and at 2x, encodes
- * it as H.264 with the browser's VideoEncoder and writes an MP4 of MOTION_FRAMES frames at MOTION_FPS: the growth over
- * MOTION_SECONDS, then the full line. Saves it under `fileName`. An aborted signal stops it with an AbortError and
- * saves nothing.
+ * Renders the timeline's motion offscreen frame by frame, frame k at k / MOTION_FPS seconds on the timeline
+ * (`lineAtTime`), in the export's shape up to VIDEO_LONG_SIDE and at 2x, encodes it as H.264 with the browser's
+ * VideoEncoder and writes an MP4 of MOTION_FRAMES frames at MOTION_FPS: the growth over MOTION_SECONDS, then the full
+ * line. Saves it under `fileName`. An aborted signal stops it with an AbortError and saves nothing.
  */
 export async function exportVideo(request: VideoRequest, deps: VideoDeps = BROWSER): Promise<VideoOutcome> {
   const started = performance.now()
@@ -252,10 +242,10 @@ export async function exportVideo(request: VideoRequest, deps: VideoDeps = BROWS
       const duration = Math.round(((k + 1) / MOTION_FPS) * 1e6) - timestamp
       let frame: VideoFrame
       if (seconds < MOTION_SECONDS) {
-        await drawer.draw(request.sceneAt(lineAt(request.line, shareAt(pace, easedProgress(seconds)))))
+        await drawer.draw(request.sceneAt(lineAtTime(request.line, pace, seconds)))
         frame = drawer.frame(timestamp, duration)
       } else if (!hold) {
-        await drawer.draw(request.sceneAt(request.line))
+        await drawer.draw(request.sceneAt(lineAtTime(request.line, pace, seconds)))
         hold = drawer.frame(timestamp, duration)
         frame = drawer.copy(hold, timestamp, duration)
       } else {

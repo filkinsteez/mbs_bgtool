@@ -26,10 +26,23 @@
   cursor: grabbing;
 }
 
+/* The image, and the timeline under it. */
+.tool-stage-column {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
 .tool-frame {
   position: relative;
   flex: none;
   background: #000;
+}
+
+.tool-below {
+  flex: none;
+  cursor: default;
 }
 
 /* After a format change the box takes its new shape a frame before the image in the new shape is drawn. */

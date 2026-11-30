@@ -32,17 +32,20 @@ import { applyPanelValues, panelValues } from './history/panelValues'
 import { useHistory } from './history/useHistory'
 import { fullPanelMix, groundShareOf, rememberGround } from './lightToggle'
 import { MixControl } from './MixControl'
-import { PlayButton, VideoExportRow } from './MotionControls'
+import { VideoExportRow } from './MotionControls'
 import { FormatPicker } from './FormatPicker'
+import { motionLine } from './motion'
+import { timelineKey } from './motionTimeline'
 import { CHOICE_PATH, shownChoice, type MoodChoice } from './moodChoices'
 import { ChoicePicker, FilterPicker, MoodPicker, PackPicker } from './panelPickers'
 import { Preview } from './Preview'
 import { copyText, LINK_COPIED, LINK_NOT_COPIED, shareLink } from './share'
 import { SizeFields } from './SizeFields'
 import { customMix, frameSize, isMoodId, parseQuery, randomSeed, sceneLook, toQuery, type FormatChoice, type SearchParams, type ToolState } from './state'
+import { Timeline } from './Timeline'
 import { toolScene, type ScenePicks } from './toolScene'
 import { ToolPanel } from './ToolPanel'
-import { usePlay, useVideoExport } from './useMotion'
+import { useTimeline, useVideoExport } from './useMotion'
 import { usePictureMix } from './usePictureMix'
 
 const EXPORT_LABEL = 'Export'
@@ -148,11 +151,14 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
     [drawn, pack, seed, frameWidth, frameHeight, filter, strength, asymmetrical, shares],
   )
   const scene = useMemo(() => toolScene(picks, drag), [picks, drag])
-  // Play grows the line in the preview; with no line of the user's, the line it grew stays when it finishes.
-  const play = usePlay(picks, drag, query, (line) => {
-    if (!dragRef.current) placeDrag(line)
+  // The timeline moves the light along the path, the dragged line or the mood's default line (owner, 2026-11-30). Once
+  // it is used without a dragged line, the default line stays as the line, so the end of the timeline is the picture
+  // that Export, Export video and Share give.
+  const path = useMemo(() => motionLine(drawn, seed, aspect, drag), [drawn, seed, aspect, drag])
+  const timeline = useTimeline(picks, path, timelineKey(state, path), () => {
+    if (!dragRef.current) placeDrag(path)
   })
-  const previewScene = useMemo(() => (play.line ? toolScene(picks, play.line) : scene), [play.line, picks, scene])
+  const previewScene = useMemo(() => (timeline.line && timeline.line !== drag ? toolScene(picks, timeline.line) : scene), [timeline.line, drag, picks, scene])
   const video = useVideoExport()
 
   const labels = useMemo(() => panelLabels(chosenFilter), [chosenFilter])
@@ -196,7 +202,7 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
   function handleDragging(isDragging: boolean) {
     if (isDragging) {
       setDragHint(false)
-      play.stop()
+      timeline.toEnd()
     } else dragEndedRef.current = true
     setDragging(isDragging)
   }
@@ -300,7 +306,7 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
 
   async function startExport() {
     if (exportingRef.current) return
-    play.stop()
+    timeline.pause()
     exportingRef.current = true
     setExportStatus('busy')
     try {
@@ -346,25 +352,51 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
   )
 
   function startVideo() {
-    play.stop()
+    timeline.pause()
     video.start(picks, drag, customMix(state), exportRequest(format === 'custom' ? frame : format))
   }
 
   const videoRow = <VideoExportRow status={video.status} progress={video.progress} onExport={startVideo} onCancel={video.cancel} />
+
+  /** Using the timeline hides the drag hint, as using a control in the panel does. */
+  const timelineBar = (
+    <Timeline
+      time={timeline.time}
+      playing={timeline.playing}
+      onToggle={() => {
+        setDragHint(false)
+        timeline.toggle()
+      }}
+      onScrub={(seconds, phase) => {
+        setDragHint(false)
+        timeline.scrub(seconds, phase)
+      }}
+      onSeek={(seconds) => {
+        setDragHint(false)
+        timeline.seek(seconds)
+      }}
+      onPrepare={timeline.prepare}
+    />
+  )
 
   return (
     <main className="tool">
       <div className="tool-view">
         <Preview
           scene={previewScene}
-          playLine={play.line}
           exportSize={frame}
           paused={exportStatus === 'busy'}
           hint={dragHint}
           onDrag={dragLine}
           onDragging={handleDragging}
           onReset={resetLight}
-          onSettle={history.onSettle}
+          onSettle={(settledScene, thumb) => {
+            history.onSettle(settledScene, thumb)
+            timeline.settled()
+          }}
+          path={timeline.line ? path : null}
+          pathEnd={timeline.line?.to ?? null}
+          below={timelineBar}
         />
         <div className="tool-toast" role="status">
           {toast && (
@@ -429,17 +461,7 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
               node: <ChoicePicker mood={mood} value={shownChoice(mood, seed, drag)} onChange={choose} />,
               card: 'mood',
             },
-            {
-              paths: SEED_PATHS,
-              node: (
-                <>
-                  {shuffleButton}
-                  <PlayButton playing={play.playing} onToggle={play.toggle} />
-                </>
-              ),
-              replace: true,
-              card: 'mood',
-            },
+            { paths: SEED_PATHS, node: shuffleButton, replace: true, card: 'mood' },
             {
               paths: FILTER_PATHS,
               node: <FilterPicker value={filter} onChange={(next) => setValue(FILTER_DIAL_KEY, next)} />,

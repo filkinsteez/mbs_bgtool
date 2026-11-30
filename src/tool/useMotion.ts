@@ -1,62 +1,169 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ExportRequest } from '@/light'
 import type { LightDrag } from './controls'
 import { exportVideo, videoFileName } from './exportVideo'
 import { motionLine, startShare } from './motion'
-import { drawPixelsWith, keepPace, keptPace, measurePace, paceKey, paceRenderer } from './motionPace'
-import { MotionPlayer } from './motionPlayer'
+import { drawPixelsWith, evenPace, keepPace, keptPace, measurePace, paceKey, paceRenderer, type Pace } from './motionPace'
+import { lineAtTime, TIMELINE_SECONDS } from './motionTimeline'
+import { TimelineClock, type Playhead } from './timelineClock'
 import { lightScene, picksAspect, toolScene, type ScenePicks } from './toolScene'
 
 /** What a pace is measured for besides the line: the look, seed and frame (`paceKey`). */
 export const lookKey = (picks: Pick<ScenePicks, 'look' | 'seed' | 'frame'>) => `${picks.look}|${picks.seed}|${picks.frame.width}x${picks.frame.height}`
 
-export interface PlayControls {
-  /** The line the preview grows while Play runs; null otherwise. */
-  line: LightDrag | null
+/** How long after the preview settles the pace of the path is measured, when the timeline hasn't asked for it sooner. */
+const PACE_AFTER_SETTLE_MS = 500
+
+const isAbort = (error: unknown) => error instanceof DOMException && error.name === 'AbortError'
+
+export type ScrubPhase = 'start' | 'move' | 'end'
+
+export interface TimelineControls {
+  /** The playhead, 0 to TIMELINE_SECONDS. */
+  time: number
   playing: boolean
+  /**
+   * The light's line at the playhead while the timeline is in use (playing, scrubbing, or the playhead before the end);
+   * null otherwise, when the preview draws the picture as drawn.
+   */
+  line: LightDrag | null
+  /** Play, or pause while playing. */
   toggle: () => void
-  stop: () => void
+  /** Dragging the playhead: 'start' on the press, 'move', 'end' on the release. */
+  scrub: (seconds: number, phase: ScrubPhase) => void
+  /** Puts the playhead at `seconds` and stops it: the arrow keys. */
+  seek: (seconds: number) => void
+  pause: () => void
+  toEnd: () => void
+  /** Starts measuring the path's pace if it isn't known: when the pointer or the focus comes to the timeline. */
+  prepare: () => void
+  /** The preview drew a settled frame: the path's pace is measured a moment later if it isn't known. */
+  settled: () => void
 }
 
 /**
- * Play (owner, 2026-11-25): grows the line in the preview with the video's timing. Without a dragged line it grows the
- * look's default line, and when it finishes `onFinish` gets that line. A new `stateKey` (any change to what the panel
- * or the line sets) stops it.
+ * The timeline (owner, 2026-11-30): its playhead moves the light's line along the path, the dragged line or the
+ * mood's default line, with Export video's timing. A new `key` (`timelineKey`) puts the playhead back at the end.
+ * `onUse` is called on every use, so the default line can stay as the line, as if it had been dragged.
  */
-export function usePlay(picks: ScenePicks, drag: LightDrag | undefined, stateKey: string, onFinish: (line: LightDrag) => void): PlayControls {
-  const [line, setLine] = useState<LightDrag | null>(null)
-  const [player] = useState(() => new MotionPlayer({ onLine: setLine }))
-  const finishRef = useRef(onFinish)
+export function useTimeline(picks: ScenePicks, path: LightDrag, key: string, onUse: () => void): TimelineControls {
+  const [playhead, setPlayhead] = useState<Playhead>({ time: TIMELINE_SECONDS, playing: false })
+  const [clock] = useState(() => new TimelineClock({ onChange: setPlayhead }))
+  // The key the timeline was last used at, or null after a change: the playhead then shows the end from the first
+  // render with the new key, and the clock stops before the next paint.
+  const [usedKey, setUsedKey] = useState<string | null>(null)
+  const [scrubbing, setScrubbing] = useState(false)
+  const [seenKey, setSeenKey] = useState(key)
+  if (seenKey !== key) {
+    setSeenKey(key)
+    setUsedKey(null)
+    setScrubbing(false)
+  }
+  const start = startShare(path)
+  const paceId = paceKey(lookKey(picks), path, start)
+  const [measured, setMeasured] = useState<{ id: string; pace: Pace } | null>(null)
+  const pace = measured?.id === paceId ? measured.pace : (keptPace(paceId) ?? null)
+  const measuringRef = useRef<{ id: string; controller: AbortController } | null>(null)
+  const settleTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const latestRef = useRef({ picks, path, start, paceId, onUse })
 
   useLayoutEffect(() => {
-    finishRef.current = onFinish
+    latestRef.current = { picks, path, start, paceId, onUse }
   })
 
-  useEffect(() => {
-    player.stop()
-  }, [player, stateKey])
+  useLayoutEffect(() => clock.halt(), [clock, key])
 
-  useEffect(() => () => player.stop(), [player])
+  useEffect(() => clock.setReady(pace !== null), [clock, pace])
 
-  function toggle() {
-    if (player.playing) {
-      player.stop()
-      return
-    }
-    const aspect = picksAspect(picks)
-    const full = motionLine(picks.look, picks.seed, aspect, drag)
-    const start = startShare(full)
-    const key = paceKey(lookKey(picks), full, start)
-    const pace = async (signal: AbortSignal) => {
-      const known = keptPace(key)
-      if (known) return known
-      const measured = await measurePace({ sceneAt: (at) => lightScene(picks, at), line: full, start, aspect }, drawPixelsWith(paceRenderer(), signal), { signal })
-      return keepPace(key, measured)
-    }
-    player.play(full, start, pace, (done) => finishRef.current(done))
+  // A new path stops measuring the last one's pace.
+  useEffect(
+    () => () => {
+      clearTimeout(settleTimerRef.current)
+      if (measuringRef.current?.id !== paceId) return
+      measuringRef.current.controller.abort()
+      measuringRef.current = null
+    },
+    [paceId],
+  )
+
+  useEffect(() => () => clock.dispose(), [clock])
+
+  function measure() {
+    const { picks, path, start, paceId } = latestRef.current
+    if (keptPace(paceId) || measuringRef.current?.id === paceId) return
+    measuringRef.current?.controller.abort()
+    const controller = new AbortController()
+    measuringRef.current = { id: paceId, controller }
+    const request = { sceneAt: (at: LightDrag) => lightScene(picks, at), line: path, start, aspect: picksAspect(picks) }
+    measurePace(request, drawPixelsWith(paceRenderer(), controller.signal), { signal: controller.signal })
+      .then(
+        (known) => keepPace(paceId, known),
+        (error: unknown) => {
+          if (isAbort(error)) throw error
+          console.error('Measuring the motion failed; the line grows evenly', error)
+          return evenPace(start)
+        },
+      )
+      .then(
+        (known) => {
+          if (measuringRef.current?.controller === controller) measuringRef.current = null
+          setMeasured({ id: paceId, pace: known })
+        },
+        () => {
+          if (measuringRef.current?.controller === controller) measuringRef.current = null
+        },
+      )
   }
 
-  return { line, playing: line !== null, toggle, stop: () => player.stop() }
+  function beginUse() {
+    setUsedKey(key)
+    latestRef.current.onUse()
+    measure()
+  }
+
+  const current = usedKey === key
+  const time = current ? playhead.time : TIMELINE_SECONDS
+  const playing = current && playhead.playing
+  const inUse = playing || (current && scrubbing) || time < TIMELINE_SECONDS
+  const line = useMemo(() => (inUse ? lineAtTime(path, pace ?? evenPace(start), time) : null), [inUse, path, pace, start, time])
+
+  return {
+    time,
+    playing,
+    line,
+    toggle() {
+      if (playing) {
+        clock.pause()
+        return
+      }
+      beginUse()
+      clock.play()
+    },
+    scrub(seconds, phase) {
+      if (phase === 'end') {
+        setScrubbing(false)
+        if (current) clock.seek(seconds)
+        return
+      }
+      beginUse()
+      setScrubbing(true)
+      clock.seek(seconds)
+    },
+    seek(seconds) {
+      beginUse()
+      clock.seek(seconds)
+    },
+    pause: () => clock.pause(),
+    toEnd() {
+      clock.toEnd()
+      setScrubbing(false)
+    },
+    prepare: measure,
+    settled() {
+      clearTimeout(settleTimerRef.current)
+      settleTimerRef.current = setTimeout(measure, PACE_AFTER_SETTLE_MS)
+    },
+  }
 }
 
 export type VideoStatus = 'idle' | 'busy' | 'failed'

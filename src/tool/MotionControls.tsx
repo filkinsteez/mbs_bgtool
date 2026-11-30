@@ -1,21 +1,10 @@
 import { useLayoutEffect, useRef, type MouseEvent } from 'react'
 import type { VideoStatus } from './useMotion'
 
-export const PLAY_LABEL = 'Play'
-export const STOP_LABEL = 'Stop'
 export const VIDEO_LABEL = 'Export video'
 export const VIDEO_BUSY_LABEL = 'Exporting…'
 export const VIDEO_FAILED_LABEL = "Couldn't export video"
 export const CANCEL_LABEL = 'Cancel'
-
-/** Play, under Shuffle: grows the line in the preview; Stop while it runs. */
-export function PlayButton({ playing, onToggle }: { playing: boolean; onToggle: () => void }) {
-  return (
-    <button type="button" className="dialkit-button" onClick={onToggle}>
-      {playing ? STOP_LABEL : PLAY_LABEL}
-    </button>
-  )
-}
 
 /**
  * Export video, under Export: a button, and while the export runs a bar with its progress and Cancel beside it. When

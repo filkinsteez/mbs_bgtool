@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { frameAspect, type FrameSize, type Scene } from '@/light'
 import { clampPoint, type LightDrag, type LightPoint } from './controls'
 import { thumbnailOf } from './history/thumbnail'
@@ -6,6 +6,10 @@ import { PreviewLoop } from './previewLoop'
 
 const MAX_LONG_SIDE = 2560
 const STAGE_PADDING = 32
+/** What goes under the image (the timeline): its height, the space above it, and its least width beside a narrow image. */
+const BELOW_HEIGHT = 28
+const BELOW_GAP = 10
+const BELOW_MIN_WIDTH = 320
 const MAX_RENDERER_ATTEMPTS = 5
 /** A press becomes a drag once the pointer moves this many CSS pixels; less is a click or a tap. */
 const TAP_SLOP: Readonly<Record<string, number>> = { mouse: 4, pen: 6, touch: 12 }
@@ -20,6 +24,8 @@ const DRAG_LINE_LAYERS = [
   { id: 'shadow', color: '#000', opacity: 0.35, width: 3, outline: 2.5 },
   { id: 'light', color: '#fff', opacity: 0.9, width: 1.25, outline: 0 },
 ] as const
+/** The ring on the path where the light's line ends now. */
+const PATH_END_RADIUS = 5
 
 interface Box {
   width: number
@@ -37,10 +43,11 @@ interface Press {
   dragging: boolean
 }
 
-function fitBox(stage: Box, frame: FrameSize): Box {
+/** The image's box in the stage, leaving `below` pixels under it. */
+function fitBox(stage: Box, frame: FrameSize, below: number): Box {
   const scale = Math.min(
     Math.max(1, stage.width - 2 * STAGE_PADDING) / frame.width,
-    Math.max(1, stage.height - 2 * STAGE_PADDING) / frame.height,
+    Math.max(1, stage.height - 2 * STAGE_PADDING - below) / frame.height,
   )
   return { width: Math.max(1, Math.floor(frame.width * scale)), height: Math.max(1, Math.floor(frame.height * scale)) }
 }
@@ -119,13 +126,18 @@ export interface PreviewProps {
   onReset: () => void
   /** The settled frame of `scene` is on screen, with a small JPEG of it, or '' when the canvas can't be read. */
   onSettle?: (scene: Scene, thumb: string) => void
-  /** The line Play is growing, drawn as the dragged line is; null while Play isn't running. */
-  playLine?: LightDrag | null
+  /** The path the light follows, drawn as the dragged line is, while no drag runs; null hides it. */
+  path?: LightDrag | null
+  /** Where the light's line ends now, marked on the path. */
+  pathEnd?: LightPoint | null
+  /** Drawn under the image, as wide as it, with no drag starting on it (the timeline). */
+  below?: ReactNode
 }
 
-export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, onReset, onSettle, playLine = null }: PreviewProps) {
+export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, onReset, onSettle, path = null, pathEnd = null, below }: PreviewProps) {
   const stageRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
+  const belowRef = useRef<HTMLDivElement>(null)
   const lineRefs = useRef<(SVGLineElement | null)[]>([])
   const loopRef = useRef<PreviewLoop | null>(null)
   const attemptsRef = useRef(0)
@@ -147,7 +159,7 @@ export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, o
   const showDragHint = hint && !cantDraw && shownBox !== null
   // Every frame is drawn with the aspect the export has, which a box in whole pixels only comes near.
   const formatAspect = frameAspect(exportSize.width, exportSize.height)
-  const target = stage ? fitBox(stage, exportSize) : null
+  const target = stage ? fitBox(stage, exportSize, below ? BELOW_GAP + BELOW_HEIGHT : 0) : null
   const boxWidth = target?.width ?? 0
   const boxHeight = target?.height ?? 0
   // The frame keeps the size of the image it shows until the image for the new size is drawn, so a new format or a
@@ -254,10 +266,11 @@ export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, o
   // The line shown is the one the image uses: both ends within the drag's reach.
   const drawLine = (line: LightDrag) => placeLine(lineRefs.current, clampPoint(line.from), clampPoint(line.to))
 
-  // Play's line is drawn as the image uses it, its end not rounded to the drag's 0.001 steps.
+  const showPath = path !== null && !dragging
+
   useLayoutEffect(() => {
-    if (playLine) placeLine(lineRefs.current, playLine.from, playLine.to)
-  }, [playLine])
+    if (path && !dragging) placeLine(lineRefs.current, path.from, path.to)
+  }, [path, dragging])
 
   const sendLine = () => {
     lineFrameRef.current = 0
@@ -276,6 +289,7 @@ export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, o
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     const frame = frameRef.current
     if (pressRef.current || !event.isPrimary || event.button !== 0 || !frame || frame.offsetWidth < 1) return
+    if (event.target instanceof Node && belowRef.current?.contains(event.target)) return
     event.currentTarget.setPointerCapture(event.pointerId)
     pressRef.current = { id: event.pointerId, type: event.pointerType, x: event.clientX, y: event.clientY, time: event.timeStamp, from: framePoint(event, frame), dragging: false }
     setPressed(true)
@@ -321,6 +335,12 @@ export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, o
   }
 
   const frameStyle: CSSProperties = box ? { width: box.width, height: box.height } : { visibility: 'hidden' }
+  const belowStyle: CSSProperties = {
+    width: Math.max(box?.width ?? 0, BELOW_MIN_WIDTH),
+    height: BELOW_HEIGHT,
+    marginTop: BELOW_GAP,
+    visibility: box ? undefined : 'hidden',
+  }
 
   return (
     <div
@@ -333,38 +353,56 @@ export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, o
       onPointerCancel={(event) => finishPress(event, true)}
       onLostPointerCapture={(event) => finishPress(event, true)}
     >
-      <div ref={frameRef} className="tool-frame" style={frameStyle}>
-        <svg
-          aria-hidden="true"
-          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none', display: dragging || playLine ? 'block' : 'none' }}
-        >
-          {DRAG_LINE_LAYERS.map((layer, index) => (
-            // The opacity is on the group, so the line doesn't show through its own dot and arrowhead.
-            <g key={layer.id} opacity={layer.opacity}>
-              <marker id={`tool-drag-start-${layer.id}`} markerUnits="userSpaceOnUse" markerWidth={12} markerHeight={12} refX={6} refY={6} overflow="visible">
-                <circle cx={6} cy={6} r={5} fill={layer.color} stroke={layer.color} strokeWidth={layer.outline} />
-              </marker>
-              <marker id={`tool-drag-end-${layer.id}`} markerUnits="userSpaceOnUse" markerWidth={12} markerHeight={10} refX={9.4} refY={5} orient="auto" overflow="visible">
-                <path d="M 1 1 L 10 5 L 1 9 Z" fill={layer.color} stroke={layer.color} strokeWidth={layer.outline} strokeLinejoin="round" />
-              </marker>
-              <line
-                ref={(element) => void (lineRefs.current[index] = element)}
-                stroke={layer.color}
-                strokeWidth={layer.width}
-                strokeLinecap="round"
-                markerStart={`url(#tool-drag-start-${layer.id})`}
-                markerEnd={`url(#tool-drag-end-${layer.id})`}
-              />
-            </g>
-          ))}
-        </svg>
-        <p aria-hidden="true" className="tool-hint" data-shown={showDragHint || undefined}>
-          {DRAG_HINT}
-        </p>
-        {cantDraw && (
-          <p role="status" style={CANT_DRAW_STYLE}>
-            {CANT_DRAW}
+      <div className="tool-stage-column">
+        <div ref={frameRef} className="tool-frame" style={frameStyle}>
+          <svg
+            aria-hidden="true"
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none', display: dragging || showPath ? 'block' : 'none' }}
+          >
+            {DRAG_LINE_LAYERS.map((layer, index) => (
+              // The opacity is on the group, so the line doesn't show through its own dot and arrowhead.
+              <g key={layer.id} opacity={layer.opacity}>
+                <marker id={`tool-drag-start-${layer.id}`} markerUnits="userSpaceOnUse" markerWidth={12} markerHeight={12} refX={6} refY={6} overflow="visible">
+                  <circle cx={6} cy={6} r={5} fill={layer.color} stroke={layer.color} strokeWidth={layer.outline} />
+                </marker>
+                <marker id={`tool-drag-end-${layer.id}`} markerUnits="userSpaceOnUse" markerWidth={12} markerHeight={10} refX={9.4} refY={5} orient="auto" overflow="visible">
+                  <path d="M 1 1 L 10 5 L 1 9 Z" fill={layer.color} stroke={layer.color} strokeWidth={layer.outline} strokeLinejoin="round" />
+                </marker>
+                <line
+                  ref={(element) => void (lineRefs.current[index] = element)}
+                  stroke={layer.color}
+                  strokeWidth={layer.width}
+                  strokeLinecap="round"
+                  markerStart={`url(#tool-drag-start-${layer.id})`}
+                  markerEnd={`url(#tool-drag-end-${layer.id})`}
+                />
+                {showPath && pathEnd && (
+                  <circle
+                    className="tool-path-end"
+                    cx={percent(pathEnd[0])}
+                    cy={percent(pathEnd[1])}
+                    r={PATH_END_RADIUS}
+                    fill="none"
+                    stroke={layer.color}
+                    strokeWidth={layer.width + layer.outline}
+                  />
+                )}
+              </g>
+            ))}
+          </svg>
+          <p aria-hidden="true" className="tool-hint" data-shown={showDragHint || undefined}>
+            {DRAG_HINT}
           </p>
+          {cantDraw && (
+            <p role="status" style={CANT_DRAW_STYLE}>
+              {CANT_DRAW}
+            </p>
+          )}
+        </div>
+        {below && (
+          <div ref={belowRef} className="tool-below" style={belowStyle}>
+            {below}
+          </div>
         )}
       </div>
     </div>
