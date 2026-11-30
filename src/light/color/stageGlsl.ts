@@ -1,4 +1,5 @@
 import { MEET_GLSL } from '../engine/meet'
+import { DARK_FADE_FROM, STEEP } from './stageLight'
 import { DIM_TURN, PAIR_GAP, PAIR_PRESENT, PAIR_THIN, PAIR_WIDTH } from './stageSolve'
 
 /**
@@ -46,16 +47,12 @@ uniform float uMixBridge;
 uniform float uMixNarrow;
 uniform float uMixSoft;
 uniform vec2 uMixBridgeSize;
-// Prototype (light mode, ColorMixSettings.ground): the ground's level and its color at that level (linear), and each
-// color's own luminance (its hex's).
+// Light mode (ColorMixSettings.ground): the ground's level, its color at that level (linear), each color's own
+// luminance (its hex's) and how dark it is (1 Near-black, 0 Meta Blue and lighter). Off at level 0.
 uniform float uMixGround;
 uniform vec3 uMixGroundColor;
 uniform float uMixNominal[5];
-// Prototype: 1 the colors fade into the ground through their own paler shades (their ramps), 0 as a plain mix with it.
-uniform float uMixFade;
-// Prototype: how a color's light below its own counts toward covering the ground, as (light / own) to this power; under
-// 1 a dim glow keeps a pale tint of its color instead of fading into the ground.
-uniform float uMixFadeCurve;
+uniform float uMixDark[5];
 
 const int MIX_RAMP_STEPS = 32;
 
@@ -80,16 +77,24 @@ vec3 mixBridgeAt(vec2 uv) {
   return sum;
 }
 
-// Prototype (light mode, uMixFade 0): the light c (exposed) over the ground. Each color covers the ground as far as its
-// light reaches its own hex's luminance (w: the colors' shares here), so where its light is weaker the ground shows
-// through, as a light drawn over the ground.
-vec3 mixLightOver(vec3 c, float w[5], float yE) {
-  float cover = 0.0;
-  for (int k = 0; k < 5; k++) {
-    if (k >= uMixCount) continue;
-    cover += w[k] * clamp(yE / max(uMixNominal[k], 1e-6), 0.0, 1.0);
+// Light mode: where the dark look is kept on the stage grid (in the ramp texture below the meeting lines, in red), read
+// as mixBridgeAt reads the meeting lines.
+float mixKeptAt(vec2 uv) {
+  vec2 st = uv * uMixBridgeSize - 0.5;
+  vec2 f = fract(st);
+  ivec2 base = ivec2(floor(st)) - 1;
+  vec4 wx = bsplineWeights(f.x);
+  vec4 wy = bsplineWeights(f.y);
+  ivec2 last = ivec2(uMixBridgeSize) - 1;
+  int top = 5 + last.y + 1;
+  float sum = 0.0;
+  for (int j = 0; j < 4; j++) {
+    int y = clamp(base.y + j, 0, last.y);
+    float row = 0.0;
+    for (int i = 0; i < 4; i++) row += wx[i] * texelFetch(uMixRamps, ivec2(clamp(base.x + i, 0, last.x), top + y), 0).r;
+    sum += wy[j] * row;
   }
-  return c + (1.0 - cover) * uMixGroundColor;
+  return clamp(sum, 0.0, 1.0);
 }
 
 float mixFieldValue(int index, vec4 a, vec4 b) {
@@ -193,19 +198,31 @@ vec3 mixNeighbours(vec3 plain, vec3 c[5], vec2 hs[5], float q[5]) {
   return mix(plainUnit, polar / max(dot(polar, LUMA), 1e-6), clamp(close / max(pairs, 1e-12), 0.0, 1.0));
 }
 
-// Prototype (light mode, uMixFade 1): where a color's light is weaker than its own (its hex's luminance), it rises
-// toward the ground's light instead, and the color shows its own shade at that light (its ramp), so it fades into the
-// ground through paler shades of itself; the last of the way takes the ground's color. Each color's part of the pixel
-// (w: its share) changes alone, so a color at or above its own light keeps today's look.
-vec3 mixLightShades(vec3 c, float w[5], float yE, float L, float near[5]) {
+// Light mode: how much of a color stays at its light over its own (x, under 1), where the light changes by slope per
+// grid cell; lightFade in stageLight.ts.
+float lightFade(float x, float dark, float slope) {
+  float sharp = dark * (1.0 - smoothstep(${STEEP[0].toFixed(4)}, ${STEEP[1].toFixed(4)}, slope));
+  return mix(sqrt(x), smoothstep(${DARK_FADE_FROM.toFixed(4)}, 1.0, x), sharp);
+}
+
+// Light mode: where a color's light is weaker than its own (its hex's luminance), it rises toward the ground's light
+// instead of falling to black, and the color shows its own shade at that light (its ramp), so it fades into the ground
+// through paler shades of itself; the last of the way takes the ground's color. How much of the color stays (t) comes
+// from its light over its own (lightFade, with the light's change per grid cell, slope). Round a dark color shown at its
+// own light (keep, 0 to 1: keptDark in stageLight.ts) the light stays as in the dark look, so a lighter color meets the
+// dark one through its own deep shade instead of a pale strip. Each color's part of the pixel (w: its share) changes
+// alone, so a color at or above its own light keeps today's look. lightRise in stageLight.ts is the same.
+vec3 mixLightShades(vec3 c, float w[5], float yE, float L, float near[5], float keep, float slope) {
   float yG = dot(uMixGroundColor, LUMA);
+  float rise = 1.0 - keep;
   for (int k = 0; k < 5; k++) {
     if (k >= uMixCount || w[k] <= 0.0) continue;
-    float t = clamp(yE / max(uMixNominal[k], 1e-6), 0.0, 1.0);
-    if (t >= 1.0) continue;
-    t = pow(t, uMixFadeCurve);
-    float yk = mix(yG, uMixNominal[k], t);
-    vec3 lifted = mix(mixColorAt(k, pow(max(yk, 0.0), 1.0 / 3.0), yk, near[k]) * yk, uMixGroundColor, (1.0 - t) * (1.0 - t));
+    float own = max(uMixNominal[k], 1e-6);
+    float x = yE / own;
+    if (x >= 1.0) continue;
+    float t = lightFade(x, uMixDark[k], slope);
+    float yk = mix(yE, mix(yG, own, t), rise);
+    vec3 lifted = mix(mixColorAt(k, pow(max(yk, 0.0), 1.0 / 3.0), yk, near[k]) * yk, uMixGroundColor, rise * (1.0 - t) * (1.0 - t));
     c += w[k] * (lifted - mixColorAt(k, L, yE, near[k]) * yE);
   }
   return c;
@@ -214,8 +231,8 @@ vec3 mixLightShades(vec3 c, float w[5], float yE, float L, float near[5]) {
 vec3 colorStage(vec2 uv, vec3 radiance) {
   vec3 rad = max(radiance, vec3(0.0));
   float y = dot(rad, LUMA);
-  if (uMixCount <= 0) return radiance;
-  if (y <= 1e-8) return uMixGround > 0.0 ? uMixGroundColor / uExposureScale : radiance;
+  // In light mode an unlit pixel is the ground, or dark where the dark look is kept, so it runs through the stage too.
+  if (uMixCount <= 0 || (y <= 1e-8 && uMixGround <= 0.0)) return radiance;
   float yE = y * uExposureScale;
   vec4 fa = sampleSmooth4(uMixFieldsA, uv);
   vec4 fb = sampleSmooth4(uMixFieldsB, uv);
@@ -399,13 +416,13 @@ vec3 colorStage(vec2 uv, vec3 radiance) {
   // so a dark color's tiny share can't flip a dim room's last levels between navy and plum as a part moves.
   if (uMixSoft > 0.5) m = mix(vec3(1.0), m / max(dot(m, LUMA), 1e-6), smoothstep(${NEAR_BLACK[0].toFixed(4)}, ${NEAR_BLACK[1].toFixed(4)}, pow(yE, 1.0 / 3.0)));
   if (uMixGround > 0.0) {
-    // Prototype (light mode): the light as drawn below, over the ground.
+    // Light mode: the light as drawn below, each color rising toward the ground where its light is under its own.
     vec3 drawn = m / max(dot(m, LUMA), 1e-6) * y * meetBridgeLight(yE, rise) / max(yE, 1e-8) * yDark / max(yE, 1e-8);
     float w[5];
     for (int k = 0; k < 5; k++) w[k] = k < uMixCount ? qk[k] / max(s2, 1e-6) : 0.0;
-    vec3 c = drawn * uExposureScale;
-    c = uMixFade > 0.5 ? mixLightShades(c, w, yE, L, near) : mixLightOver(c, w, yE);
-    return c / uExposureScale;
+    float keep = mixKeptAt(uv);
+    float slope = uMixSoft > 0.5 ? fb.z : 0.0;
+    return mixLightShades(drawn * uExposureScale, w, yE, L, near, keep, slope) / uExposureScale;
   }
   // The design's luminance, whatever the colors and the mix, so the light and dark layout never moves; only a meeting
   // line's light rises (in light) or dims (in dim light).

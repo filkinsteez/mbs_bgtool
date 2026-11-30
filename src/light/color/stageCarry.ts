@@ -253,9 +253,11 @@ function grainPlace(L: Float32Array, w: number, h: number, axis: readonly [numbe
 
 /**
  * Each color's share per grid cell. `fields[k]`: where the look's parts ask for color k (only to pick which end of the
- * hue order goes where, and where Meta Blue's main light is); `way`: how the look's light runs.
+ * hue order goes where, and where Meta Blue's main light is); `way`: how the look's light runs; `shownCounts[k]`, in
+ * light mode: how much a cell counts toward color k's share as the light-mode picture shows it (lightCounts), in place
+ * of the light or the area.
  */
-export function carriedShares(grid: StageGrid, colors: readonly StageColor[], fields: readonly Float32Array[], seed: number, way: CarryWay): Float32Array[] {
+export function carriedShares(grid: StageGrid, colors: readonly StageColor[], fields: readonly Float32Array[], seed: number, way: CarryWay, shownCounts: readonly Float32Array[] | null = null): Float32Array[] {
   const { width: w, height: h } = grid
   const n = w * h
   const K = colors.length
@@ -375,7 +377,7 @@ export function carriedShares(grid: StageGrid, colors: readonly StageColor[], fi
     const t = Math.min(1, Math.max(0, (v - 0.15) / 0.2))
     return t * t * (3 - 2 * t)
   }
-  const counts = colors.map((c) => (way.kind === 'outline' ? lit : Float32Array.from(L, (v, i) => area[i] * (c.chroma < 0.04 ? 1 : Math.min(1, step(v) / Math.max(1e-6, step(c.lightness)))))))
+  const counts = shownCounts ?? colors.map((c) => (way.kind === 'outline' ? lit : Float32Array.from(L, (v, i) => area[i] * (c.chroma < 0.04 ? 1 : Math.min(1, step(v) / Math.max(1e-6, step(c.lightness)))))))
   // Which end of the hue order goes where, judged on the places by colored area as before the shares were of the
   // light: the way whose stretches lie on light clearly nearer their colors' swatches, else the way that keeps each
   // color nearer the part of the look that asks for it. Across a grain (Rush) the stretches it judges are those of the
@@ -528,9 +530,11 @@ export function brightEndFirst(lightness: readonly number[]): boolean {
  * each a band across the frame as wide as its share of the colored area, counted as the shares reading counts it, with
  * a soft hand-over at each stop. Dim cells behind the light or just ahead of it are the dim ground: they go to the
  * order's dark end (Meta Blue's navy in Bold), and the bands start above them, so the start colors keep to the light;
- * where it is bright behind the light the bands carry on, so the two far hues don't blend where it shows.
+ * where it is bright behind the light the bands carry on, so the two far hues don't blend where it shows. In light
+ * mode `shownCounts[k]` says how much a cell counts toward color k's share as the light-mode picture shows it
+ * (lightCounts), in place of its area.
  */
-export function bandShares(grid: StageGrid, colors: readonly StageColor[], place: Float32Array, brightFirst: boolean): Float32Array[] {
+export function bandShares(grid: StageGrid, colors: readonly StageColor[], place: Float32Array, brightFirst: boolean, shownCounts: readonly Float32Array[] | null = null): Float32Array[] {
   const { width: w, height: h } = grid
   const n = w * h
   const K = colors.length
@@ -541,7 +545,7 @@ export function bandShares(grid: StageGrid, colors: readonly StageColor[], place
     const t = Math.min(1, Math.max(0, (v - 0.15) / 0.2))
     return t * t * (3 - 2 * t)
   }
-  const counts = colors.map((c) => Float32Array.from(L, (v, i) => area[i] * (c.chroma < 0.04 ? 1 : Math.min(1, step(v) / Math.max(1e-6, step(c.lightness))))))
+  const counts = shownCounts ?? colors.map((c) => Float32Array.from(L, (v, i) => area[i] * (c.chroma < 0.04 ? 1 : Math.min(1, step(v) / Math.max(1e-6, step(c.lightness))))))
   const ground = Float32Array.from(place, (v, i) => (1 - smooth01((v - START_NEAR[0]) / (START_NEAR[1] - START_NEAR[0]))) * (1 - smooth01((L[i] - START_DIM[0]) / (START_DIM[1] - START_DIM[0]))))
   // Each cell's place along the bands as the share of the colored area outside the ground before it.
   const banded = Float32Array.from(area, (v, i) => v * (1 - ground[i]))

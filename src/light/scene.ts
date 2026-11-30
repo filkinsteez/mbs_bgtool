@@ -250,18 +250,12 @@ export interface ColorMixSettings {
   pack: PackId
   shares: readonly number[]
   /**
-   * Prototype (light mode): the ground under the light, 0 (black, as today) to 1 (the pack's White or Ice). Where a
-   * color's light is weaker than its own hex's, the color fades into the ground instead of into the dark; at or above
-   * it nothing changes. Between 0 and 1 the ground is White's or Ice's shade at that share of its lightness.
+   * Light mode (owner, 2026-11-25): the ground under the light, 0 or missing for black (the dark look) to 1 for the
+   * pack's White (Primary) or Ice (Atmospheric). Where a color's light is weaker than its own hex's, the color fades
+   * into the ground through its own paler shades instead of into the dark; at or above it nothing changes. Between 0
+   * and 1 the ground is White's or Ice's shade at that share of its lightness. Packs without White or Ice ignore it.
    */
   ground?: number
-  /** Prototype (light mode): 1 (the default) the colors fade into the ground through their own paler shades, 0 as a plain mix with it. */
-  fade?: number
-  /**
-   * Prototype (light mode): a color's light below its own covers the ground as (light / own) to this power; 0.5 by
-   * default, so a dim glow keeps a pale tint of its color.
-   */
-  fadeCurve?: number
 }
 
 export interface Scene {
