@@ -177,10 +177,17 @@ export async function renderWhenReady(renderer: LightRenderer, scene: Scene, opt
   }
 }
 
-/** `DrawPixels` on a renderer: 1x renders, read back, one task each. */
+/** Small renders run in a row for up to this long before the page gets a turn: a turn can wait behind a preview frame. */
+const SLICE_MS = 12
+
+/** `DrawPixels` on a renderer: 1x renders, read back, several to a task. */
 export function drawPixelsWith(renderer: LightRenderer, signal?: AbortSignal): DrawPixels {
+  let sliceStart = performance.now()
   return async (scene, width, height, aspect) => {
-    await nextTask()
+    if (performance.now() - sliceStart >= SLICE_MS) {
+      await nextTask()
+      sliceStart = performance.now()
+    }
     await renderWhenReady(renderer, scene, { width, height, aspect, supersample: 1 }, signal)
     return renderer.readPixels()
   }
