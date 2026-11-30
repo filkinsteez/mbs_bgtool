@@ -90,7 +90,7 @@ if (owner)
     const seed = seeds[0]
     const cells = styles.map((style) => ({ image: rendered.get(`${r.key}-s${seed}-v${style}`), caption: [(OWNER_LABEL[style] ?? `style ${style}`).replace('{dark}', OWNER_DARK[r.key] ?? 'Near-black')] }))
     const file = path.join(owner, `options-${r.key}.jpg`)
-    await sheet(file, [{ label: [], cells }], { title: OWNER_TITLE[r.key] ?? r.title, cell: Number(arg('cell', 640)), labelWidth: 12 })
+    await sheet(file, [{ label: [], cells }], { title: OWNER_TITLE[r.key] ?? r.title, cell: Number(arg('cell', 640)), labelWidth: 12, text: 20 })
     console.log(`wrote ${file}`)
   }
 else for (const r of rows)

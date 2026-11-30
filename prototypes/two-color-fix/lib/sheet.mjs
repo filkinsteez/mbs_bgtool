@@ -10,15 +10,16 @@ const text = (x, y, s, size = 12, fill = '#ddd', weight = 'normal') =>
 
 /**
  * rows: [{ label: string | string[], cells: [{ image: { rgb, width, height } | null, caption?: string | string[], captionFill? }] }]
- * heads: column titles. Writes a JPEG.
+ * heads: column titles. text: the caption's font size (the title's is 4 px more). Writes a JPEG.
  */
-export async function sheet(file, rows, { title = '', heads = [], cell = 300, labelWidth = 150, notes = [] } = {}) {
+export async function sheet(file, rows, { title = '', heads = [], cell = 300, labelWidth = 150, notes = [], text: size = 11 } = {}) {
   const parts = []
   const width = labelWidth + rows.reduce((m, r) => Math.max(m, r.cells.length), heads.length) * (cell + 6) + 6
+  const line = Math.round(size * 1.3)
   let top = 8
   if (title) {
-    parts.push({ input: svg(width, 22, text(8, 16, title, 15, '#fff', 'bold')), left: 0, top })
-    top += 24
+    parts.push({ input: svg(width, line + 9, text(8, size + 5, title, size + 4, '#fff', 'bold')), left: 0, top })
+    top += line + 11
   }
   for (const note of notes) {
     parts.push({ input: svg(width, 16, text(8, 12, note, 11, '#bbb')), left: 0, top })
@@ -46,8 +47,8 @@ export async function sheet(file, rows, { title = '', heads = [], cell = 300, la
       }
       const caption = [c.caption ?? []].flat()
       if (caption.length) {
-        parts.push({ input: svg(cell, 14 * caption.length + 4, caption.map((s, i) => text(2, 12 + 14 * i, s, 11, c.captionFill ?? '#ccc')).join('')), left, top: top + ih + 2 })
-        ih += 14 * caption.length + 6
+        parts.push({ input: svg(cell, line * caption.length + 4, caption.map((s, i) => text(2, size + 1 + line * i, s, size, c.captionFill ?? '#ccc')).join('')), left, top: top + ih + 2 })
+        ih += line * caption.length + 6
       }
       h = Math.max(h, ih)
     }
