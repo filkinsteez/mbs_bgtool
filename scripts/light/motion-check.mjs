@@ -11,7 +11,7 @@
 // Export of the same line. Then it checks the timeline's rules: no Play row under Shuffle; without a line the timeline
 // keeps the mood's default line as the line and draws it as the path; Pause keeps the time and Play goes on from it;
 // Play at the end starts from 0; the keys; a new drag puts the playhead at the end with the new path; Shuffle and a new
-// pack put it at the end and keep the path; a new mood puts it at the end; Cancel on Export video saves nothing.
+// pack put it at the end and keep the path; Cmd+Z and a new mood put it at the end; Cancel on Export video saves nothing.
 // Usage: node scripts/light/motion-check.mjs [--url http://localhost:3104] [--out artifacts/motion-timeline]
 //   [--clips ../../artifacts/motion] [--only sunrise,contour,rush] [--no-export]
 import fs from 'node:fs'
@@ -631,6 +631,11 @@ try {
     (await timeText()) === '5.0 s / 5.0 s' && packed.pack === 'elemental' && packed.from === '0.3,0.8' && packed.to === '0.7,0.2',
     `${packed.pack}; ${packed.from} to ${packed.to}`,
   )
+
+  await putPlayhead(2)
+  await page.keyboard.press('ControlOrMeta+z')
+  await sleep(600)
+  check('A step back through the history (Cmd+Z) puts the playhead at the end', (await timeText()) === '5.0 s / 5.0 s' && (await query()).pack === 'bold', `${await timeText()}, ${(await query()).pack}`)
 
   await putPlayhead(2)
   await page.getByRole('radio', { name: 'Contour', exact: true }).click()

@@ -196,6 +196,7 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
 
   /** Double-click: the light goes back to the seed's own direction and reach. */
   function resetLight() {
+    timeline.toEnd()
     placeDrag(undefined)
   }
 
@@ -253,6 +254,7 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
    */
   function showState(target: string): string {
     const next = parseQuery(new URLSearchParams(target))
+    timeline.toEnd()
     panelMoodRef.current = next.mood
     sceneKeyRef.current = `${next.look}|${next.pack}|${next.seed}|${stateAspect(next)}`
     placeDrag(next.drag)
