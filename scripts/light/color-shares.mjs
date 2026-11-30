@@ -250,7 +250,9 @@ async function looksRun(harness, rulesById, getPack) {
             const base = { intensity: 0.5, softness: 0.5, mood: 0.5, ...fixed }
             const controls = view === 'default' ? base : tool.controlsForDrag(look, design, seed, base, fw / fh, tool.clampDrag(DRAGS[view]))
             const built = tool.buildScene(look, design, seed, controls, fw / fh)
-            const scene = stage ? stage.withColorMix(built, pack, mix, lightModes ? 1 : 0) : built
+            const staged = stage ? stage.withColorMix(built, pack, mix) : built
+            // The ground goes into the scene's colorMix, as withColorMix puts it, so older checkouts draw light mode too.
+            const scene = lightModes ? { ...staged, colorMix: { ...staged.colorMix, ground: 1 } } : staged
             const image = await harness.render({ scene, width, height, supersample: 2 })
             const rgb = await sharp(image.data, { raw: { width, height, channels: 4 } }).removeAlpha().raw().toBuffer()
             const r = sharesOf(rulesById[packId], rgb, width * height, true, ground)

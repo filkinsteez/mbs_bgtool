@@ -15,7 +15,44 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
 - Every background is light. Add light in linear RGB so colors blend
   seamlessly without mud: the bridge between two hues is lighter, never
   darker than both sides; every edge is soft; bright light goes smoothly
-  to white.
+  to white. One exception, light mode (below): there the ground is White
+  or Ice, and the colors fade into it through their own paler shades.
+- Light mode (owner, 2026-11-25: "Yes: version A behind a 'Light mode'
+  toggle in the Colors card (Primary and Atmospheric only), White/Ice
+  hidden and counted as no color, with the three fixes first"). It
+  answers the concept file note of 2026-11-23 ("Can we introduce a dark
+  mode / light mode that makes the grounding color either white or black
+  respectively"), Chris Cusson ("if you have, like, a solid color
+  background that the gradient sits on top of, you can toggle between a
+  white background and a black background, and the colors would respond
+  to that"), Toga ("with Contour, there's no way to make that feel
+  optimistic and bright") and the owner on 2026-11-24 ("lets add in a
+  light/dark mode for atmospheric and primary"). The prototype and its
+  other versions are in `prototypes/light-mode/`.
+  - A "Light mode" toggle under the color sliders in step 1, only for
+    Primary and Atmospheric, off by default. Off is the dark look, pixel
+    for pixel as before. The link has `mode=light` only while it is on;
+    Bold and Elemental ignore it and leave it out of the link.
+  - The ground is White in Primary and Ice in Atmospheric. While light
+    mode is on, White's row (Ice's) is hidden and its share is 0%, the
+    other colors keeping their ratio on 5% steps; turning it off brings
+    White or Ice back at the share it had.
+  - Where a color's light reaches its own hex's luminance nothing
+    changes. Where it is weaker, the color rises toward the ground
+    through its own paler shades (its ramp) instead of falling to black.
+    Meta Blue and Steel keep a pale tint of themselves where their light
+    is dim.
+  - Dark colors (Near-black, and Slate mostly) stay dark where their
+    light reaches their hex. Where their light changes slowly they fade
+    into the ground under 80% of their own light, so faint structure in a
+    dim room, which the dark look hides, doesn't show as grey blotches;
+    where it falls fast they fade like Meta Blue, so edges stay soft.
+    Round a dark color shown at its own light the picture keeps the dark
+    look, so Meta Blue meets Near-black through its own deep shade, not
+    a white line.
+  - The share solve counts each color as the light-mode picture shows
+    it, with White and Ice as no color. `color-shares.mjs --light` and
+    `slider-sweep.mjs --light` check light mode.
 - Boundaries between colors are organic. They curve, drift and change
   softness along their length, and neighbouring boundaries are not
   parallel. No straight, ruler-like or evenly spaced boundaries.
@@ -62,7 +99,8 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
     light allows.
   - Cranking a slider must make the picture mostly that color, near its
     swatch, in every mood.
-  - Black backgrounds don't count toward any color.
+  - Black backgrounds don't count toward any color. In light mode the
+    White or Ice ground doesn't count either.
   - The sliders move in 5% steps in every pack, and every percentage they
     set is a multiple of 5 (stakeholders, 2026-11-23: "Can we round out
     these numbers and lock them simple numbers like maybe 5, 20, 50,
@@ -194,7 +232,8 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
     are gone, and looks are softer in general. No Seed slider (owner,
     2026-11-06).
   - The panel is four numbered steps, top to bottom: "1. Pick a color
-    pack" (the pack strips, then the color control once built), "2. Pick
+    pack" (the pack strips, the color sliders and, for Primary and
+    Atmospheric since 2026-11-25, the Light mode toggle), "2. Pick
     a mood" (the moods, then three picture options in Contour and Sunrise
     since 2026-11-24, then Shuffle), "3. Apply a filter" (None, Grain,
     Pixel and the filter's Strength), "4. Export" (Format and the Export

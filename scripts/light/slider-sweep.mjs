@@ -12,8 +12,12 @@
 // percentile). A step that turns a color on or off (to or from 0%) is marked as such in the summary.
 //
 //   node scripts/light/slider-sweep.mjs [--mood sunset,contour,rush] [--pack primary,bold,elemental,atmospheric]
-//     [--seeds 1,2] [--format 16x9|9x16] [--long 200] [--ratio 4] [--floor 0.004] [--peak-floor 0.03]
+//     [--seeds 1,2] [--format 16x9|9x16] [--long 200] [--ratio 4] [--floor 0.004] [--peak-floor 0.03] [--light]
 //     [--rev <commit>] [--patch <file>] [--out dir]
+//
+// --light sweeps light mode (owner, 2026-11-25) in the packs that have it, Primary and Atmospheric: each step set from
+// the light default mix (White or Ice at 0%, the others in ratio), the rows the panel shows (not White's or Ice's), and
+// every frame drawn with the ground on.
 //
 // --rev draws a commit from a frozen copy (git archive, deleted at the end); without it the working tree is drawn as it
 // is. --patch applies a patch to that copy (to HEAD's when --rev is left out), to sweep a candidate. Output (default artifacts/slider-sweep/<time>): summary.md (every flagged step, then every run's largest step
@@ -58,6 +62,7 @@ const long = Number(args.long ?? 200)
 const ratioLimit = Number(args.ratio ?? 4)
 const floor = Number(args.floor ?? 0.004)
 const peakFloor = Number(args['peak-floor'] ?? 0.03)
+const light = Boolean(args.light)
 for (const mood of moods) if (!MOODS.includes(mood)) throw new Error(`Unknown mood ${mood}; use ${MOODS.join(', ')}`)
 for (const pack of packIds) if (!PACKS.includes(pack)) throw new Error(`Unknown pack ${pack}; use ${PACKS.join(', ')}`)
 if (!ASPECTS[format]) throw new Error(`Unknown format ${format}; use ${Object.keys(ASPECTS).join(' or ')}`)
@@ -250,7 +255,7 @@ function summaryOf(runs, source, frameCount, seconds) {
   const lines = [
     `# Slider-step sweep: ${source}`,
     '',
-    `${new Date().toISOString()}. Each color's slider stepped across its whole range in 5% steps, each step set from the pack's default mix as a slider run sets it (\`runStep\`: \`linkMix(setStep(...))\`), in ${moods.map((m) => MOOD_NAME[m]).join(', ')} at seed${seeds.length > 1 ? 's' : ''} ${seeds.join(', ')}, ${format.replace('x', ':')}, in ${packIds.join(', ')}. ${frameCount} frames drawn as the tool draws them (\`toolControls\`, \`buildScene\`, \`withColorMix\`, no filter) at ${width} x ${height} px with ${SUPERSAMPLE}x supersampling, in ${seconds} s.`,
+    `${new Date().toISOString()}. Each color's slider stepped across its whole range in 5% steps, each step set from the pack's default mix as a slider run sets it (\`runStep\`: \`linkMix(setStep(...))\`), in ${moods.map((m) => MOOD_NAME[m]).join(', ')} at seed${seeds.length > 1 ? 's' : ''} ${seeds.join(', ')}, ${format.replace('x', ':')}, in ${packIds.join(', ')}. ${frameCount} frames drawn as the tool draws them (\`toolControls\`, \`buildScene\`, \`withColorMix\`, no filter) at ${width} x ${height} px with ${SUPERSAMPLE}x supersampling, in ${seconds} s.${light ? " Light mode, in the packs that have it: each step set from the light default mix (White or Ice at 0%, the others in ratio), the rows the panel shows, the ground on." : ''}`,
     '',
     `A step is flagged when its mean Oklab difference is at least ${ratioLimit} times the median of the steps around it (up to ${WINDOW} on each side) and at least ${floor}, or when its worst ${BLOCK} x ${BLOCK} px block changes by at least ${peakFloor} and ${ratioLimit} times that block measure's median around it. Color share: the share of the worst block's change that is color rather than lightness. Curves: ${moods.map((m) => `\`curves-${m}.png\``).join(', ')}.`,
     '',
@@ -301,6 +306,7 @@ async function main() {
       const stage = await harness.ssr('/src/light/color/stage.ts')
       const mixes = await harness.ssr('/src/light/color/mix.ts')
       if (typeof mixes.setStep !== 'function' || typeof mixes.stepRange !== 'function') throw new Error(`${source} has no setStep or stepRange in src/light/color/mix.ts`)
+      const lightModes = light ? await harness.ssr('/src/light/color/lightMode.ts') : null
       const design = getPack(stage.COLOR_DESIGN_PACK)
       for (const mood of moods) {
         const look = state.MOOD_LOOKS[mood]
@@ -309,13 +315,14 @@ async function main() {
           const built = tool.buildScene(look, design, seed, tool.toolControls(look, design, seed, aspect), aspect)
           for (const packId of packIds) {
             const pack = getPack(packId)
-            const base = mixes.defaultMix(pack)
-            const order = hueOrder(pack)
+            if (lightModes && !lightModes.hasLightMode(pack)) continue
+            const base = lightModes ? lightModes.lightMix(pack, mixes.defaultMix(pack)) : mixes.defaultMix(pack)
+            const order = hueOrder(pack).filter((index) => !lightModes || index !== lightModes.lightGroundIndex(pack))
             const rendered = new Map()
             const frameOf = async (mix) => {
               const key = mix.shares.map((share) => share.toFixed(6)).join(',')
               if (!rendered.has(key)) {
-                const scene = filters.withFilter(stage.withColorMix(built, pack, mix), { filter: 'none', strength: 0.5 })
+                const scene = filters.withFilter(stage.withColorMix(built, pack, mix, lightModes ? 1 : 0), { filter: 'none', strength: 0.5 })
                 const image = await harness.render({ scene, width, height, supersample: SUPERSAMPLE })
                 const rgb = await sharp(image.data, { raw: { width, height, channels: 4 } }).removeAlpha().raw().toBuffer()
                 rendered.set(key, { rgb, lab: labOf(image.data) })
