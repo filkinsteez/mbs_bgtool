@@ -1,7 +1,7 @@
 import { MEET_GLSL } from '../engine/meet'
 import { DARK_FADE_FROM, GROUND_MIX_POWER, STEEP } from './stageLight'
-import { NO_WHITE_GLSL } from './stageNoWhite'
 import { DIM_TURN, PAIR_GAP, PAIR_PRESENT, PAIR_THIN, PAIR_WIDTH } from './stageSolve'
+import { NO_WHITE_GLSL } from './stageNoWhite'
 
 /**
  * How much lighter than its grid cell a pixel is (a thin bright line in a dim cell) where a dark color starts and
