@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest'
+import { FORMAT_SIZES, getPack } from '@/light'
+import { defaultMix } from '@/light/color/mix'
+import { COLOR_DESIGN_PACK, withColorMix } from '@/light/color/stage'
+import { buildScene, toolControls, type LightDrag } from './controls'
+import { withFilter } from './filterControl'
+import { MOOD_LOOKS } from './state'
+import { frameAspect, lightScene, toolScene, type ScenePicks } from './toolScene'
+
+describe('the tool scene', () => {
+  const drag: LightDrag = { from: [0.3, 0.8], to: [0.7, 0.1] }
+
+  it('draws what the tool drew before it moved here: the design pack, the color stage, then the filter', () => {
+    for (const look of Object.values(MOOD_LOOKS))
+      for (const line of [undefined, drag]) {
+        const picks: ScenePicks = { look, pack: 'elemental', seed: 7, format: '9:16', shares: defaultMix(getPack('elemental')).shares, filter: 'grain', strength: 0.4, asymmetrical: true }
+        const aspect = FORMAT_SIZES['9:16'].width / FORMAT_SIZES['9:16'].height
+        const design = getPack(COLOR_DESIGN_PACK)
+        const built = buildScene(look, design, 7, toolControls(look, design, 7, aspect, line), aspect)
+        const before = withFilter(withColorMix(built, getPack('elemental'), { shares: picks.shares }), { filter: 'grain', strength: 0.4, asymmetrical: true })
+        expect(toolScene(picks, line)).toEqual(before)
+        expect(lightScene(picks, line)).toEqual(built)
+      }
+  })
+
+  it('takes the frame shape from the format', () => {
+    expect(frameAspect('16:9')).toBeCloseTo(16 / 9, 12)
+    expect(frameAspect('iphone-16')).toBeCloseTo(393 / 852, 12)
+  })
+})
