@@ -17,6 +17,7 @@ import {
 } from './exportVideo'
 import { easedProgress, lineAt, MOTION_FPS, MOTION_FRAMES, startShare } from './motion'
 import { evenPace, keepPace, keptPace, paceFrom, paceKey, paceLengths, PACE_STEPS, shareAt } from './motionPace'
+import { lineAtTime } from './motionTimeline'
 
 const LINE: LightDrag = { from: [0.5, 1.02], to: [0.5, -0.15] }
 /** An AVCDecoderConfigurationRecord with one SPS and one PPS; the MP4 writer stores it as is. */
@@ -258,6 +259,8 @@ describe('Export video', () => {
     expect(log.draws[0]).toEqual(lineAt(LINE, start))
     for (const k of [17, 60, 99]) expect(log.draws[k]).toEqual(lineAt(LINE, shareAt(pace, easedProgress(k / MOTION_FPS))))
     expect(log.draws[120]).toBe(LINE)
+    // Each frame is the timeline's line at the frame's time, so the video is what the timeline plays.
+    log.draws.forEach((line, k) => expect(line).toEqual(lineAtTime(LINE, pace, k / MOTION_FPS)))
     expect(log.encoded.map((e) => e.timestamp)).toEqual(Array.from({ length: 150 }, (_, k) => Math.round((k * 1e6) / MOTION_FPS)))
     expect(log.closed).toBe(log.frames.length)
     expect(log.encoder?.state).toBe('closed')
@@ -266,7 +269,7 @@ describe('Export video', () => {
     expect(progress.every((done, i) => i === 0 || done >= progress[i - 1])).toBe(true)
   })
 
-  it('measures the pace first when Play hasn\'t, and keeps it', async () => {
+  it("measures the pace first when the timeline hasn't, and keeps it", async () => {
     const lookKey = 'test-video|measured'
     const { deps, log } = fakeDeps()
     const progress: number[] = []

@@ -4,8 +4,9 @@ import { mergedLayout } from '@/light/recipes/sunset/merged'
 import { buildScene, clampDrag, FIXED_CONTROLS, lightPlace, MIN_DRAG_LENGTH, POINT_REACH, type LightDrag, type LightPoint } from './controls'
 
 /**
- * Play and Export video (owner, 2026-11-25): the dragged line's end grows from 5% of the line to all of it in 4 s,
- * eased in and out, and the video then holds the full line for 1 s, as the clips of scripts/light/motion.mjs do.
+ * The timeline and Export video (owner, 2026-11-25 and 2026-11-30): the light's line grows along the path, the dragged
+ * line, from 5% of it to all of it in 4 s, eased in and out, and then holds the full line for 1 s, as the clips of
+ * scripts/light/motion.mjs do.
  */
 export const MOTION_SECONDS = 4
 export const MOTION_HOLD_SECONDS = 1
@@ -153,8 +154,8 @@ function rushLine(look: RecipeId, seed: number, aspect: number): LightDrag | und
 const RISE: LightDrag = { from: [0.5, 1.02], to: [0.5, -0.15] }
 
 /**
- * The line Play and Export video grow when the user hasn't dragged one: from the seed's own light along the seed's own
- * way, so the full line looks much like the picture without a line.
+ * The path the timeline and Export video use when the user hasn't dragged a line: from the seed's own light along the
+ * seed's own way, so the full line looks much like the picture without a line.
  */
 export function defaultLine(look: RecipeId, seed: number, aspect: number): LightDrag {
   const mood = getRecipe(look).mood
@@ -172,7 +173,7 @@ export function defaultLine(look: RecipeId, seed: number, aspect: number): Light
   }
 }
 
-/** The line the motion grows: the dragged one, or the look's default line. */
+/** The path the light follows: the line drawn on the background, or the look's default line. */
 export function motionLine(look: RecipeId, seed: number, aspect: number, drag: LightDrag | undefined): LightDrag {
   return drag ?? defaultLine(look, seed, aspect)
 }

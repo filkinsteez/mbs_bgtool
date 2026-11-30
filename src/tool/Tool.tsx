@@ -379,6 +379,16 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
     />
   )
 
+  const toastBox = (
+    <div className="tool-toast" role="status">
+      {toast && (
+        <span key={toast.id} className="tool-toast-text" data-shown={toast.shown || undefined}>
+          {toast.text}
+        </span>
+      )}
+    </div>
+  )
+
   return (
     <main className="tool">
       <div className="tool-view">
@@ -396,15 +406,13 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
           }}
           path={timeline.line ? path : null}
           pathEnd={timeline.line?.to ?? null}
-          below={timelineBar}
+          below={
+            <>
+              {timelineBar}
+              {toastBox}
+            </>
+          }
         />
-        <div className="tool-toast" role="status">
-          {toast && (
-            <span key={toast.id} className="tool-toast-text" data-shown={toast.shown || undefined}>
-              {toast.text}
-            </span>
-          )}
-        </div>
         <HistoryStrip history={history.history} onRestore={history.restore} onRemove={history.remove} />
       </div>
       <aside

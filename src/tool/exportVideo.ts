@@ -26,7 +26,7 @@ const BITS_PER_PIXEL = 0.3
 const KEY_EVERY = 2 * MOTION_FPS
 /** Frames waiting in the encoder before the next one is drawn. */
 const MAX_QUEUE = 3
-/** The share of the progress bar the pre-pass takes when Play hasn't measured the pace already. */
+/** The share of the progress bar the pre-pass takes when the timeline hasn't measured the pace already. */
 const PACE_SHARE = 0.05
 /** Frames drawn: the growth's frames and the first frame of the hold; the rest of the hold repeats that frame. */
 const DRAWN_FRAMES = MOTION_SECONDS * MOTION_FPS + 1
@@ -114,7 +114,7 @@ export interface VideoRequest {
   lightSceneAt: (line: LightDrag) => Scene
   /** The full line. */
   line: LightDrag
-  /** The look, seed and frame, to find a pace Play has measured (`paceKey`). */
+  /** The look, seed and frame, to find a pace the timeline has measured (`paceKey`). */
   lookKey: string
   /** The image export's size in pixels, which sets the video's shape. */
   frame: FrameSize

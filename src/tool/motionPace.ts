@@ -138,7 +138,7 @@ export async function measurePace(request: PaceRequest, draw: DrawPixels, option
   return paceFrom(shares, changes)
 }
 
-/** Paces kept, so Play again and Export video after Play don't draw the pre-pass again. */
+/** Paces kept, so the timeline on a path it has had before, and Export video after it, don't draw the pre-pass again. */
 const KEPT_PACES = 16
 const paces = new Map<string, Pace>()
 
@@ -195,7 +195,7 @@ export function drawPixelsWith(renderer: LightRenderer, signal?: AbortSignal): D
 
 let kept: LightRenderer | null = null
 
-/** The offscreen renderer Play's pre-passes draw on, kept so a look's programs are built once. */
+/** The offscreen renderer the timeline's pre-passes draw on, kept so a look's programs are built once. */
 export function paceRenderer(): LightRenderer {
   if (kept && !kept.gpu.isLost) return kept
   kept?.dispose()
