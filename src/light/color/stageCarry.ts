@@ -1,6 +1,7 @@
 import { blurGrid, makeNoise, mulberry32, VISIBLE, type StageGrid } from './stageFields'
 import { META_BLUE_HEX } from './mix'
 import type { StageColor } from './stageSolve'
+import { noWhiteWidening } from './stageNoWhite'
 
 // Colors by area, for any mix (Color agent, round 37).
 //
@@ -422,6 +423,7 @@ export function carriedShares(grid: StageGrid, colors: readonly StageColor[], fi
   const aim = colors.map((c, k) => (k === mbK ? c.share + lead : (c.share * (1 - mbShare - lead)) / Math.max(1e-6, 1 - mbShare)))
   const brightest = Math.max(...emit, 1e-12)
   const source = emit.map((e) => (e * e) / brightest)
+  const wide = noWhiteWidening(colors)
   const solve = (places: Float32Array): Float32Array[] => {
     // Along an outline each color's light is carried out from its own stretch (Research's b1), so a cell takes the
     // colors of the lights that reach it, and the dark and faint haze take the color of the light nearest them.
@@ -452,7 +454,7 @@ export function carriedShares(grid: StageGrid, colors: readonly StageColor[], fi
       return Float32Array.from(places, (v, i) => {
         let past = Infinity
         for (const s of own) past = Math.min(past, v < s.lo ? s.lo - v : v > s.hi ? v - s.hi : 0)
-        return (past / PLACE_REACH) ** 2 + lightOff[k][i]
+        return (past / (PLACE_REACH * wide)) ** 2 + lightOff[k][i]
       })
     })
     const pull = new Float64Array(K)
@@ -469,7 +471,7 @@ export function carriedShares(grid: StageGrid, colors: readonly StageColor[], fi
         }
         for (let k = 0; k < K; k++) raw[k][i] /= s
       }
-      const soft = raw.map((r) => blurGrid(r, w, h, SHARE_BLUR))
+      const soft = raw.map((r) => blurGrid(r, w, h, SHARE_BLUR * wide))
       for (let i = 0; i < n; i++) {
         let s = 0
         for (let k = 0; k < K; k++) s += soft[k][i]
@@ -564,6 +566,7 @@ export function bandShares(grid: StageGrid, colors: readonly StageColor[], place
   const lead = mbK >= 0 ? Math.min(LEAD_MORE, 1 - mbShare) * smooth01((mbShare - LEAD_RANGE[0]) / (LEAD_RANGE[1] - LEAD_RANGE[0])) : 0
   const aim = colors.map((c, k) => (k === mbK ? c.share + lead : (c.share * (1 - mbShare - lead)) / Math.max(1e-6, 1 - mbShare)))
   let widths = order.map((k) => Math.max(0, aim[k]))
+  const wide = noWhiteWidening(colors)
   // The ground's colors by its light: the dark end in the dimmest, then back along the order through the dark colors,
   // each up to GROUND_MOST of its share, so a small dark end (Plum, Near-black) isn't swollen by a large ground; what
   // is left stays with the dark end.
@@ -617,7 +620,7 @@ export function bandShares(grid: StageGrid, colors: readonly StageColor[], place
       x += widths[j]
       stops.push(x)
     }
-    const blend = stops.map((_, j) => Math.min(STOP_BLEND, STOP_BLEND_MOST * Math.min(widths[j], widths[j + 1])))
+    const blend = stops.map((_, j) => Math.min(STOP_BLEND * wide, Math.min(0.5, STOP_BLEND_MOST * wide) * Math.min(widths[j], widths[j + 1])))
     moved.fill(0)
     for (let i = 0; i < n; i++) {
       const g = ground[i]
