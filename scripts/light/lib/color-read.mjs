@@ -50,6 +50,10 @@ export const READ = {
   // With ramps (src/light/color/ramps.ts, the shades the color stage paints): a pixel reads as the pack color whose
   // shade at the pixel's lightness is nearest, when it lies within this Oklab distance (a, b) of it.
   rampNear: 0.04,
+  // In light mode (owner, 2026-11-25) a pixel within this Oklab distance (L, a, b) of the ground, White in Primary or
+  // Ice in Atmospheric, reads as the ground, which counts as no color. Near white every ramp has almost no chroma, so
+  // without it the ground's dither noise read as Meta Blue in Primary and as Steel in Atmospheric.
+  groundNear: 0.03,
 }
 
 export const LIN = Float32Array.from({ length: 256 }, (_, i) => {
@@ -221,8 +225,11 @@ export function countWeight(rules, label, L) {
 }
 
 // Shares of one frame (RGB bytes, 3 per pixel) over its visibly lit pixels, each counted by countWeight, and its
-// label map when asked. `lit` is the share of the frame that is visibly lit, uncounted.
-export function sharesOf(rules, rgb, n, wantMap = false) {
+// label map when asked. `lit` is the share of the frame that is visibly lit, uncounted. In light mode `ground` names
+// the pack color that is the ground (White or Ice): a pixel within READ.groundNear of its hex reads as it.
+export function sharesOf(rules, rgb, n, wantMap = false, ground = null) {
+  const groundColor = ground ? rules.colors.find((c) => c.name === ground) : null
+  const groundLab = groundColor ? oklab(toLinear(groundColor.hex)) : null
   const counts = Object.fromEntries(LABELS(rules).map((k) => [k, 0]))
   const labels = wantMap ? new Array(n) : null
   const cache = new Map()
@@ -233,7 +240,8 @@ export function sharesOf(rules, rgb, n, wantMap = false) {
     let read = cache.get(key)
     if (read === undefined) {
       const [L, a, b] = oklab([LIN[rgb[3 * p]], LIN[rgb[3 * p + 1]], LIN[rgb[3 * p + 2]]])
-      const label = readAs(rules, L, a, b)
+      const onGround = groundLab && Math.hypot(L - groundLab[0], a - groundLab[1], b - groundLab[2]) <= READ.groundNear
+      const label = onGround ? groundColor.name : readAs(rules, L, a, b)
       const split = label === 'other' ? neighbourSplit(rules, L, a, b) : null
       // A blend of hue neighbours counts for both; its label stays `other`.
       const parts = split ? [[split.a, 1 - split.t], [split.b, split.t]] : label === 'none' ? [] : [[label, 1]]
@@ -643,13 +651,24 @@ export function blendSharesOf(rules, rgb, width, height, labels, wantMap = false
 export const HALF_COLOR = { primary: 'White', bold: 'Yellow', elemental: 'Lime', atmospheric: 'Ice' }
 
 // A color mix by name, from src/light/color/mix.ts: `default`, `blue-off` (Meta Blue at 0%), `even` (every color the
-// same share), `half` (HALF_COLOR at 50%), or `<color>:<share>` such as `Cyan:0.6`, set on the default mix with the
-// others keeping their ratios; null when the pack has no such color.
+// same share), `half` (HALF_COLOR at 50%), `<color>:<share>` such as `Cyan:0.6`, set on the default mix with the
+// others keeping their ratios, or only the colors named, `<color>:<share>+<color>:<share>` such as
+// `Steel:0.5+Slate:0.5`; null when the pack has no such color.
 export function mixByName(mixes, pack, name) {
   if (name === 'default') return mixes.defaultMix(pack)
   if (name === 'blue-off') return mixes.setMetaBlue(pack, mixes.defaultMix(pack), false)
   if (name === 'even') return mixes.mixFromShares(pack, pack.colors.map(() => 1))
   if (name === 'half') return mixByName(mixes, pack, `${HALF_COLOR[pack.id]}:0.5`)
+  if (name.includes('+')) {
+    const shares = pack.colors.map(() => 0)
+    for (const part of name.split('+')) {
+      const [color, share] = part.split(':')
+      const index = pack.colors.findIndex((c) => c.name.toLowerCase() === color.toLowerCase())
+      if (index < 0 || !(Number(share) >= 0)) return null
+      shares[index] = Number(share)
+    }
+    return mixes.mixFromShares(pack, shares)
+  }
   const [color, share] = name.split(':')
   const index = pack.colors.findIndex((c) => c.name.toLowerCase() === color.toLowerCase())
   if (index < 0 || !(Number(share) >= 0)) return null

@@ -29,12 +29,12 @@ export const COLOR_DESIGN_PACK: PackId = 'atmospheric'
 
 /**
  * Turns the shared color stage on for a scene. Build `scene` from COLOR_DESIGN_PACK (the design); `pack` and `mix`
- * are what the user picked. A look that renders its own design lightness (LIGHTNESS_ONLY) draws that instead. Without
- * this the scene draws exactly as before.
+ * are what the user picked, and `ground` light mode's ground (ColorMixSettings.ground), left out at 0. A look that
+ * renders its own design lightness (LIGHTNESS_ONLY) draws that instead. Without this the scene draws exactly as before.
  */
-export function withColorMix(scene: Scene, pack: ColorPack, mix: ColorMix): Scene {
+export function withColorMix(scene: Scene, pack: ColorPack, mix: ColorMix, ground = 0): Scene {
   const ownLightness = LIGHTNESS_ONLY[scene.recipe]
-  return { ...scene, ...(ownLightness ? { params: ownLightness(scene.params) } : {}), colorMix: { pack: pack.id, shares: [...mix.shares] } }
+  return { ...scene, ...(ownLightness ? { params: ownLightness(scene.params) } : {}), colorMix: { pack: pack.id, shares: [...mix.shares], ...(ground > 0 ? { ground } : {}) } }
 }
 
 /** Looks that render their design lightness alone (grey) for the stage, in place of a design drawn in a pack. */

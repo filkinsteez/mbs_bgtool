@@ -53,6 +53,13 @@ export const DARK_FADE_FROM = 0.8
  */
 export const STEEP = [0.01, 0.04] as const
 
+/**
+ * A fading color takes the ground's color by (1 - t) to this power, t the share of it that stays (lightFade), so it
+ * keeps its own paler shade (its ramp) until near the ground. At 2 (the prototype) Meta Blue's pale halo greyed toward
+ * Ice until it read as Steel in Atmospheric.
+ */
+export const GROUND_MIX_POWER = 4
+
 /** How dark a color is (DARK): 1 for Near-black, 0 for Meta Blue and the lighter colors. */
 export const darkness = (c: Pick<StageColor, 'lightness'>): number => 1 - smoothRange(c.lightness, DARK)
 
@@ -122,11 +129,14 @@ export function keptDark(grid: StageGrid, shares: readonly Float32Array[], color
 }
 
 // The shares reading (scripts/light/lib/color-read.mjs) as the solve uses it: a pixel darker than READ_VISIBLE (Oklab
-// L) is black; otherwise it reads as the pack color whose ramp shade at its lightness is nearest in Oklab a and b, when
-// within READ_NEAR; a chromatic color's dim shades count less (READ_NEAR_BLACK), greys count fully.
+// L) is black and one near the ground (READ_GROUND_NEAR) is the ground; otherwise it reads as the pack color whose ramp
+// shade at its lightness is nearest in Oklab a and b, when within READ_NEAR; a chromatic color's dim shades count less
+// (READ_NEAR_BLACK), greys count fully.
 const READ_VISIBLE = 0.15
 const READ_NEAR = 0.04
 const READ_NEAR_BLACK = [0.15, 0.35] as const
+/** In light mode a pixel within this Oklab distance of the ground reads as the ground, no color (READ.groundNear). */
+const READ_GROUND_NEAR = 0.03
 const NEUTRAL_CHROMA = 0.04
 /** Samples of each ramp: over Oklab lightness, and over the cube root of luminance. */
 const TABLE_STEPS = 129
@@ -190,6 +200,7 @@ export function lightCounts(grid: StageGrid, colors: readonly StageColor[], pack
   const n = grid.width * grid.height
   const ground = groundColor(pack, level)
   const yG = luminance(ground)
+  const groundLab = linearToOklab(ground)
   const shade = [0, 0, 0]
   const ab = [0, 0]
   return colors.map((c) => {
@@ -202,10 +213,10 @@ export function lightCounts(grid: StageGrid, colors: readonly StageColor[], pack
       const { t, y: yk } = lightRise(own, dark, grid.lightness[i] ** 3, grid.slope?.[i] ?? 0, yG)
       sampleTable(read.shade[j], 3, Math.cbrt(yk), shade)
       const scale = yk / Math.max(luminance(shade), 1e-9)
-      const toGround = (1 - t) * (1 - t)
+      const toGround = (1 - t) ** GROUND_MIX_POWER
       const rgb = shade.map((v, ch) => v * scale * (1 - toGround) + ground[ch] * toGround)
       const [L, a, b] = linearToOklab(rgb)
-      if (L < READ_VISIBLE) continue
+      if (L < READ_VISIBLE || Math.hypot(L - groundLab[0], a - groundLab[1], b - groundLab[2]) <= READ_GROUND_NEAR) continue
       let best = -1
       let bestGap = Infinity
       for (let m = 0; m < read.ab.length; m++) {

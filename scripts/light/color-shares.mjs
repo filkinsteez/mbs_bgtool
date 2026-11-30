@@ -42,10 +42,12 @@ function defaultAsked(pack) {
   const others = pack.colors.filter((c) => c.hex.toUpperCase() !== META_BLUE)
   return Object.fromEntries(pack.colors.map((c) => [c.name, c.hex.toUpperCase() === META_BLUE ? 0.5 : 0.5 / others.length]))
 }
-// Flags at the default mix: Meta Blue under 45% of the lit pixels, or any pack color under 5%.
-function flagsOf(pack, shares) {
+// Flags at the default mix: Meta Blue under 45% of the lit pixels, or any pack color under 5% (in light mode not White
+// or Ice, the ground).
+function flagsOf(pack, shares, ground = null) {
   const flags = []
   for (const c of pack.colors) {
+    if (c.name === ground) continue
     const s = shares[c.name] ?? 0
     if (c.hex.toUpperCase() === META_BLUE && s < 0.45) flags.push(`${c.name} ${pct(s)}`)
     else if (s < 0.05) flags.push(`${c.name} ${pct(s)}`)
@@ -53,6 +55,13 @@ function flagsOf(pack, shares) {
   return flags
 }
 const pct = (v) => `${Math.round(v * 100)}%`
+// In light mode (--light) White or Ice is the ground and counts as no color (owner, 2026-11-25): its share is left out
+// and the other entries are shares of the rest.
+function withoutGround(shares, ground) {
+  if (!ground) return shares
+  const rest = 1 - (shares[ground] ?? 0)
+  return Object.fromEntries(Object.entries(shares).map(([k, v]) => [k, k === ground ? 0 : rest > 0 ? v / rest : 0]))
+}
 
 // --- sheets ---
 
@@ -191,7 +200,7 @@ const blendOf = (rules, rgb, width, height, labels) => ({ blendShares: round(ble
 // The looks at HEAD: each look, pack, seed, format and view, rendered as the tool shows it.
 async function looksRun(harness, rulesById, getPack) {
   const lookArg = list(args.look)
-  if (!lookArg.length) throw new Error('usage: color-shares.mjs --look <contour.beam|beam|...|all> [--seeds 1-8] [--drag default,owner|all] [--format 16x9,9x16] [--mix name | --stage off] [--blend] [--maps] [--out dir]; or --files <dir> [--pack id] [--blend] [--maps]; or --swatches')
+  if (!lookArg.length) throw new Error('usage: color-shares.mjs --look <contour.beam|beam|...|all> [--seeds 1-8] [--drag default,owner|all] [--format 16x9,9x16] [--mix name | --stage off] [--light] [--blend] [--maps] [--out dir]; or --files <dir> [--pack id] [--blend] [--maps]; or --swatches')
   const looks = lookArg.includes('all') ? LOOKS : lookArg.map((l) => (l.includes('.') ? l : LOOKS.find((id) => id.endsWith(`.${l}`)) ?? l))
   for (const look of looks) if (!LOOKS.includes(look) && !MERGED.includes(look)) throw new Error(`Unknown look ${look}`)
   const seeds = list(args.seeds ?? '1-8').flatMap((part) => {
@@ -209,6 +218,11 @@ async function looksRun(harness, rulesById, getPack) {
   const { mix: mixName } = stageArgs(args)
   let stage = null
   let mixes = null
+  // --light: light mode, in the packs that have it (Primary and Atmospheric): the mix with White or Ice at 0% and the
+  // others in ratio, as the tool sets it, the ground on, and White or Ice read as no color.
+  const lightModes = args.light ? await harness.ssr('/src/light/color/lightMode.ts').catch(() => null) : null
+  if (args.light && !lightModes?.lightMix) throw new Error('this checkout has no light mode (src/light/color/lightMode.ts)')
+  if (args.light && !mixName) throw new Error('--light needs the color stage on')
   if (mixName) {
     stage = await harness.ssr('/src/light/color/stage.ts').catch(() => null)
     if (!stage?.withColorMix || !stage.COLOR_DESIGN_PACK) throw new Error('this checkout has no color stage (src/light/color/stage.ts with withColorMix and COLOR_DESIGN_PACK): use --stage off')
@@ -220,8 +234,11 @@ async function looksRun(harness, rulesById, getPack) {
     const items = []
     for (const packId of PACK_IDS) {
       const pack = getPack(packId)
-      const mix = mixName ? mixByName(mixes, pack, mixName) : null
-      if (mixName && !mix) continue
+      if (lightModes && !lightModes.hasLightMode(pack)) continue
+      const named = mixName ? mixByName(mixes, pack, mixName) : null
+      if (mixName && !named) continue
+      const mix = named && lightModes ? lightModes.lightMix(pack, named) : named
+      const ground = lightModes ? pack.colors[lightModes.lightGroundIndex(pack)].name : null
       const asked = mix ? Object.fromEntries(pack.colors.map((c, i) => [c.name, mix.shares[i]])) : defaultAsked(pack)
       const design = stage ? getPack(stage.COLOR_DESIGN_PACK) : pack
       for (const format of formats) {
@@ -233,31 +250,33 @@ async function looksRun(harness, rulesById, getPack) {
             const base = { intensity: 0.5, softness: 0.5, mood: 0.5, ...fixed }
             const controls = view === 'default' ? base : tool.controlsForDrag(look, design, seed, base, fw / fh, tool.clampDrag(DRAGS[view]))
             const built = tool.buildScene(look, design, seed, controls, fw / fh)
-            const scene = stage ? stage.withColorMix(built, pack, mix) : built
+            const scene = stage ? stage.withColorMix(built, pack, mix, lightModes ? 1 : 0) : built
             const image = await harness.render({ scene, width, height, supersample: 2 })
             const rgb = await sharp(image.data, { raw: { width, height, channels: 4 } }).removeAlpha().raw().toBuffer()
-            const r = sharesOf(rulesById[packId], rgb, width * height, true)
-            const flags = !mixName || mixName === 'default' ? flagsOf(pack, r.shares) : []
-            const blend = args.blend ? blendOf(rulesById[packId], rgb, width, height, r.labels) : {}
-            const error = setError(asked, r.shares)
-            frames.push({ look, pack: packId, seed, format, view, lit: +r.lit.toFixed(4), asked: round(asked), shares: round(r.shares), error: +error.toFixed(4), off: error > SET_TOLERANCE, ...blend, flags, blue: blueOf(rulesById[packId], rgb, width, height, r.labels) })
-            if (args.maps) items.push({ title: `${packId} s${seed} ${format.replace('x', ':')} ${view}`, png: await sharp(rgb, { raw: { width, height, channels: 3 } }).png().toBuffer(), labels: r.labels, rules: rulesById[packId], shares: r.shares, flags, w: width, h: height })
+            const r = sharesOf(rulesById[packId], rgb, width * height, true, ground)
+            const shares = withoutGround(r.shares, ground)
+            const flags = !mixName || mixName === 'default' ? flagsOf(pack, shares, ground) : []
+            const blend = args.blend ? { blendShares: round(withoutGround(blendSharesOf(rulesById[packId], rgb, width, height, r.labels).shares, ground)) } : {}
+            const error = setError(asked, shares)
+            frames.push({ look, pack: packId, seed, format, view, lit: +r.lit.toFixed(4), asked: round(asked), shares: round(shares), error: +error.toFixed(4), off: error > SET_TOLERANCE, ...blend, flags, blue: blueOf(rulesById[packId], rgb, width, height, r.labels) })
+            if (args.maps) items.push({ title: `${packId} s${seed} ${format.replace('x', ':')} ${view}`, png: await sharp(rgb, { raw: { width, height, channels: 3 } }).png().toBuffer(), labels: r.labels, rules: rulesById[packId], shares, flags, w: width, h: height })
           }
         }
       }
     }
     if (args.maps) for (let i = 0; i < items.length; i += 24) await drawSheet(items.slice(i, i + 24), path.join(outDir, `${look}-${String(i / 24 + 1).padStart(2, '0')}.jpg`), `${look}: frames and what each pixel reads as (grey: grey or pale bridge; magenta: another color; black: none); orange title: flagged at the default mix`)
   }
-  await fs.writeFile(path.join(outDir, 'shares.json'), JSON.stringify({ rules: READ, mix: mixName, seeds, formats, views, frames }, null, 1))
-  await fs.writeFile(path.join(outDir, 'summary.md'), summaryOf(frames, looks, formats, views, seeds, getPack, rulesById, mixName, Math.round((Date.now() - started) / 1000)))
+  await fs.writeFile(path.join(outDir, 'shares.json'), JSON.stringify({ rules: READ, mix: mixName, light: Boolean(lightModes), seeds, formats, views, frames }, null, 1))
+  await fs.writeFile(path.join(outDir, 'summary.md'), summaryOf(frames, looks, formats, views, seeds, getPack, rulesById, mixName, Math.round((Date.now() - started) / 1000), Boolean(lightModes)))
   const flagged = frames.filter((f) => f.flags.length).length
   console.log(`${frames.length} frames in ${Math.round((Date.now() - started) / 1000)} s${mixName && mixName !== 'default' ? '' : `; ${flagged} flagged at the default mix`}; summary: ${path.relative(process.cwd(), path.join(outDir, 'summary.md'))}`)
 }
 
 // Per look, pack, format and view: the median share of each entry over the seeds (with its range), next to the
 // asked shares, and the seeds flagged.
-function summaryOf(frames, looks, formats, views, seeds, getPack, rulesById, mixName, seconds) {
-  const source = mixName ? `${stageText(true, mixName)}; asked: that mix's shares` : `${stageText(false)} (the look in each pack); asked: Meta Blue 50% and the other pack colors even (the default mix before 2026-11-24)`
+function summaryOf(frames, looks, formats, views, seeds, getPack, rulesById, mixName, seconds, light = false) {
+  const lightText = light ? '; light mode in Primary and Atmospheric: the mix with White or Ice at 0% and the others in ratio, the ground on, and White or Ice read as no color' : ''
+  const source = mixName ? `${stageText(true, mixName)}${lightText}; asked: that mix's shares` : `${stageText(false)} (the look in each pack); asked: Meta Blue 50% and the other pack colors even (the default mix before 2026-11-24)`
   const lines = ['# Color shares', '', `${source[0].toUpperCase()}${source.slice(1)}.`, '', `Seeds ${seeds[0]}-${seeds.at(-1)}; ${formats.map((f) => f.replace('x', ':')).join(' and ')}; ${views.join(', ')}; ${frames.length} frames in ${seconds} s. Each cell: the median share of the visibly lit pixels (Oklab L ${READ.visible} and up) over the seeds, with the lowest and highest in brackets.${!mixName || mixName === 'default' ? ' Flagged: Meta Blue under 45% or a pack color under 5%.' : ''}`, '']
   const median = (v) => [...v].sort((a, b) => a - b)[Math.floor((v.length - 1) / 2)]
   for (const look of looks) {

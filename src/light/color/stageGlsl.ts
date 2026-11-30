@@ -1,5 +1,5 @@
 import { MEET_GLSL } from '../engine/meet'
-import { DARK_FADE_FROM, STEEP } from './stageLight'
+import { DARK_FADE_FROM, GROUND_MIX_POWER, STEEP } from './stageLight'
 import { DIM_TURN, PAIR_GAP, PAIR_PRESENT, PAIR_THIN, PAIR_WIDTH } from './stageSolve'
 
 /**
@@ -222,7 +222,7 @@ vec3 mixLightShades(vec3 c, float w[5], float yE, float L, float near[5], float 
     if (x >= 1.0) continue;
     float t = lightFade(x, uMixDark[k], slope);
     float yk = mix(yE, mix(yG, own, t), rise);
-    vec3 lifted = mix(mixColorAt(k, pow(max(yk, 0.0), 1.0 / 3.0), yk, near[k]) * yk, uMixGroundColor, rise * (1.0 - t) * (1.0 - t));
+    vec3 lifted = mix(mixColorAt(k, pow(max(yk, 0.0), 1.0 / 3.0), yk, near[k]) * yk, uMixGroundColor, rise * pow(1.0 - t, ${GROUND_MIX_POWER.toFixed(1)}));
     c += w[k] * (lifted - mixColorAt(k, L, yE, near[k]) * yE);
   }
   return c;
