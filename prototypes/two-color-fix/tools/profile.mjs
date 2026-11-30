@@ -7,7 +7,7 @@ for (const file of files) {
   const at = (x, y) => { const i = 3 * (Math.round(y) * w + Math.round(x)); const [L, a, b] = oklab([LIN[data[i]], LIN[data[i + 1]], LIN[data[i + 2]]]); return [L, Math.hypot(a, b), (Math.atan2(b, a) * 180 / Math.PI + 360) % 360] }
   // From bottom-left to top-right, and from left-middle to right-middle
   const line = (x0, y0, x1, y1, n = 13) => Array.from({ length: n }, (_, k) => at(x0 + (x1 - x0) * k / (n - 1), y0 + (y1 - y0) * k / (n - 1)))
-  const fmt = (p) => p.map(([L, C, H]) => `${L.toFixed(2)}/${C.toFixed(2)}`).join(' ')
+  const fmt = (p) => p.map(([L, C]) => `${L.toFixed(2)}/${C.toFixed(2)}`).join(' ')
   console.log(file.split('/').pop())
   console.log('  diag BL->TR  ', fmt(line(2, h - 3, w - 3, 2)))
   console.log('  left col B->T', fmt(line(10, h - 3, 10, 2)))
