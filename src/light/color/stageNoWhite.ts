@@ -106,11 +106,19 @@ export function designPeak(seen: Float32Array): number {
   return peak
 }
 
-/** Each color's own top for style 2 (Oklab L): its swatch plus TOP_OVER, a grey pair's floor; 2, none, for White and Ice. */
-export function noWhiteTops(colors: readonly StageColor[]): number[] {
+/**
+ * Each color's own top for styles 2 and 4 (Oklab L): its swatch plus TOP_OVER (style 2) or DARK_OVER (style 4), at
+ * most the whole picture's top and at least a grey pair's floor; 2, none, for White and Ice.
+ */
+export function noWhiteTops(colors: readonly StageColor[], style: NoWhiteStyle = prototypeStyle): number[] {
   const floor = greyTop(colors)
-  return colors.map((c) => (isWhite(c) ? 2 : Math.max(c.lightness + TOP_OVER, floor)))
+  const whole = noWhiteTop(colors)
+  const over = style === 4 ? DARK_OVER : TOP_OVER
+  return colors.map((c) => (isWhite(c) ? 2 : Math.max(Math.min(c.lightness + over, whole), floor)))
 }
+
+/** How far over a dark color's swatch its brightest light goes in style 4. */
+const DARK_OVER = 0.4
 
 /**
  * The stage's uniforms: how much applies, the design's peak light, the whole picture's top and the style. `seen` is
@@ -123,10 +131,10 @@ export function noWhiteUniforms(colors: readonly StageColor[], seen: Float32Arra
 
 /** How much wider the hand-over between two colors is (1 as today), for styles 2 and 3. */
 export function noWhiteWidening(colors: readonly StageColor[], style: NoWhiteStyle = prototypeStyle): number {
-  return style === 2 || style === 3 ? 1 + WIDER * noWhiteAmount(colors) : 1
+  return style === 2 || style === 3 || style === 4 ? 1 + WIDER * noWhiteAmount(colors) : 1
 }
 
-/** Whether a style moves each color's light to its own top (2, and 4 without the wider hand-over). */
+/** Whether a style moves each color's light to its own top (2, and 4 with the dark colors' tops higher). */
 const byColor = (style: NoWhiteStyle) => style === 2 || style === 4
 
 /**

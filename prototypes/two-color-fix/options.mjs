@@ -1,7 +1,9 @@
 // Side-by-side pictures of the no-white styles (src/light/color/stageNoWhite.ts) on two-color mixes: today and each
 // style in a row, one sheet per mix and mood, with a line of measures under each picture.
 //   node prototypes/two-color-fix/options.mjs [--rows key,key] [--styles 0,1,2,3] [--long 640] [--name round1]
-//     [--seeds 1] [--labels today,a,b,c]
+//     [--seeds 1] [--labels today,a,b,c] [--owner <dir>]
+// --owner writes the owner's sheets instead: plain titles and captions (OWNER_LABEL), no measures, one file per row
+// named options-<row>.jpg in <dir>.
 import fs from 'node:fs'
 import path from 'node:path'
 import { LIN, oklab } from '../../scripts/light/lib/banding.mjs'
@@ -20,7 +22,22 @@ export const ROWS = [
   { key: 'rush-white-off', pack: 'primary', mix: { 'Meta Blue': 0.65, 'Near-black': 0.35 }, mood: 'rush', title: 'Primary with White off, Rush' },
 ]
 
-const STYLE_LABEL = { 0: 'today', 1: 'less light', 2: 'each color its own light, wide blend', 3: 'less light, wide blend', 4: 'each color its own light' }
+const STYLE_LABEL = { 0: 'today', 1: 'less light', 2: 'each color its own light, wide blend', 3: 'less light, wide blend', 4: 'dark colors a little darker, wide blend' }
+/** The owner's captions, by style; {dark} is the row's dark color. */
+const OWNER_LABEL = {
+  0: 'Today',
+  1: 'Option 1: light blue instead of white',
+  3: 'Option 2: as 1, with a longer blend between the colors',
+  4: 'Option 3: as 2, with {dark} kept a little darker',
+}
+const OWNER_TITLE = {
+  'blue-and-dark-blue-sunrise': 'Primary: Meta Blue and Near-black at 50% each, White off. Sunrise, seed 1',
+  'blue-and-dark-blue-contour': 'Primary: Meta Blue and Near-black at 50% each, White off. Contour, seed 1',
+  'blue-and-dark-blue-rush': 'Primary: Meta Blue and Near-black at 50% each, White off. Rush, seed 1',
+  'blue-and-plum-sunrise': 'Elemental: Meta Blue and Plum at 50% each, the other colors off. Sunrise, seed 1',
+  'forest-lime-off-sunrise': 'Elemental with Lime off (Meta Blue 70%, Tan, Forest and Plum 10% each). Sunrise, seed 1',
+}
+const OWNER_DARK = { 'blue-and-plum-sunrise': 'Plum', 'forest-lime-off-sunrise': 'Forest' }
 
 const arg = (name, fallback = null) => {
   const i = process.argv.indexOf(`--${name}`)
@@ -67,7 +84,16 @@ for (const f of frames) {
   stats[f.id] = measure(r)
 }
 fs.writeFileSync(path.join(dir, 'stats.json'), JSON.stringify(stats, null, 1))
-for (const r of rows)
+const owner = arg('owner')
+if (owner)
+  for (const r of rows) {
+    const seed = seeds[0]
+    const cells = styles.map((style) => ({ image: rendered.get(`${r.key}-s${seed}-v${style}`), caption: [(OWNER_LABEL[style] ?? `style ${style}`).replace('{dark}', OWNER_DARK[r.key] ?? 'Near-black')] }))
+    const file = path.join(owner, `options-${r.key}.jpg`)
+    await sheet(file, [{ label: [], cells }], { title: OWNER_TITLE[r.key] ?? r.title, cell: Number(arg('cell', 640)), labelWidth: 12 })
+    console.log(`wrote ${file}`)
+  }
+else for (const r of rows)
   for (const seed of seeds) {
     const cells = styles.map((style, k) => {
       const id = `${r.key}-s${seed}-v${style}`
