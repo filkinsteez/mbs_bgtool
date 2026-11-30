@@ -64,10 +64,6 @@ export function isMoodId(value: unknown): value is MoodId {
   return typeof value === 'string' && (MOOD_IDS as readonly string[]).includes(value)
 }
 
-export function isExportFormat(value: unknown): value is ExportFormat {
-  return typeof value === 'string' && (EXPORT_FORMATS as readonly string[]).includes(value)
-}
-
 /** The size the state draws and exports at, in pixels: its format's size, or the custom size. */
 export function frameSize({ format, size }: Pick<ToolState, 'format' | 'size'>): FrameSize {
   if (format !== 'custom') return FORMAT_SIZES[format]
