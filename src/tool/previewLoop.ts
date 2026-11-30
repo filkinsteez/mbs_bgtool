@@ -1,4 +1,5 @@
 import { LightRenderer, RECIPE_IDS, type OutputSettings, type RecipeId, type Scene } from '@/light'
+import { lightGroundIndex } from '@/light/color/lightMode'
 import { defaultMix, mixFromShares, neighbourMixes } from '@/light/color/mix'
 import { getPack, isPackId } from '@/light/color/packs'
 import { TOOL_FILTERS } from './filterControl'
@@ -28,12 +29,18 @@ const PRESOLVE_IDLE_MS = 30
 /** How long a solve ahead of time waits for that much idle time before it runs anyway, as an animation keeps idle short. */
 const PRESOLVE_WAIT_MS = 400
 
-/** The scene with each mix one color slider move away from its own (`neighbourMixes`), or none without the color stage. */
-function neighbourScenes(scene: Scene): Scene[] {
+/**
+ * The scene with each mix one color slider move away from its own (`neighbourMixes`), or none without the color stage.
+ * In light mode the scenes keep the ground, and White's or Ice's row is hidden, so no mix brings it back.
+ */
+export function neighbourScenes(scene: Scene): Scene[] {
   const colorMix = scene.colorMix
   if (!colorMix || !isPackId(colorMix.pack)) return []
   const pack = getPack(colorMix.pack)
-  return neighbourMixes(pack, mixFromShares(pack, colorMix.shares) ?? defaultMix(pack)).map((mix) => ({ ...scene, colorMix: { pack: pack.id, shares: [...mix.shares] } }))
+  const hidden = (colorMix.ground ?? 0) > 0 ? lightGroundIndex(pack) : -1
+  return neighbourMixes(pack, mixFromShares(pack, colorMix.shares) ?? defaultMix(pack))
+    .filter((mix) => hidden < 0 || mix.shares[hidden] <= 0)
+    .map((mix) => ({ ...scene, colorMix: { ...colorMix, pack: pack.id, shares: [...mix.shares] } }))
 }
 
 /** Whether two scenes differ only in their color mix. */

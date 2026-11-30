@@ -1,4 +1,5 @@
 import { EXPORT_FORMATS, FORMAT_SIZES, getPack, isPackId, type ExportFormat, type FrameSize, type MoodId, type PackId, type RecipeId } from '@/light'
+import { hasLightMode, lightMix } from '@/light/color/lightMode'
 import { defaultMix, formatMix, parseMix, type ColorMix } from '@/light/color/mix'
 import { clampDrag, clampPoint, type LightDrag, type LightPoint } from './controls'
 import { clampSize, parseSize, sizeName } from './customSize'
@@ -30,6 +31,12 @@ export interface ToolState {
   strength: number
   /** Pixel's Asymmetrical toggle, on by default (`asymmetrical=off` in the URL only when off; on with other filters). */
   asymmetrical: boolean
+  /**
+   * Light mode, off by default (owner, 2026-11-25): the ground is White in Primary and Ice in Atmospheric, and that
+   * color counts as no color, its share 0 (lightMix). `mode=light` in the URL only while on; Bold and Elemental have no
+   * light mode, so it is off there and their links leave it out.
+   */
+  light: boolean
 }
 
 export const MOOD_IDS: readonly MoodId[] = ['sunset', 'contour', 'rush']
@@ -58,6 +65,17 @@ export const DEFAULT_STATE: ToolState = {
   format: DEFAULT_FORMAT,
   mix: defaultMix(getPack('bold')),
   ...DEFAULT_FILTER,
+  light: false,
+}
+
+/** Whether the picture is in light mode: on, in a pack that has one. */
+export function isLight(state: Pick<ToolState, 'pack' | 'light'>): boolean {
+  return state.light && hasLightMode(getPack(state.pack))
+}
+
+/** The mix the picture draws: in light mode with White or Ice at 0% and the others in ratio (lightMix). */
+export function drawnMix(state: Pick<ToolState, 'pack' | 'mix' | 'light'>): ColorMix {
+  return isLight(state) ? lightMix(getPack(state.pack), state.mix) : state.mix
 }
 
 export function isMoodId(value: unknown): value is MoodId {
@@ -110,11 +128,11 @@ export function parseDrag(from: string | undefined, to: string | undefined): Lig
 }
 
 /**
- * The link's `mix=` value ("meta-blue:25,cyan:75") when the mix isn't the pack's default; else null, and the URL and
- * the export's file name leave the mix out.
+ * The link's `mix=` value ("meta-blue:25,cyan:75") when the mix the picture draws isn't the pack's default; else null,
+ * and the URL and the export's file name leave the mix out.
  */
-export function customMix(state: Pick<ToolState, 'pack' | 'mix'>): string | null {
-  return formatMix(getPack(state.pack), state.mix)
+export function customMix(state: Pick<ToolState, 'pack' | 'mix'> & Partial<Pick<ToolState, 'light'>>): string | null {
+  return formatMix(getPack(state.pack), drawnMix({ light: false, ...state }))
 }
 
 /** A page's search params as Next.js passes them to the page. */
@@ -155,6 +173,7 @@ export function readFormat(format: unknown, size: unknown): Pick<ToolState, 'for
  * Old links' `intensity`, `softness`, `horizon` and `light` are ignored, as the panel no longer sets them, and so is
  * their `colormix=`: the color stage is always on (owner, 2026-11-11). A link without `mix=`, or with one that doesn't
  * fit the pack, has the pack's default mix. A custom size comes as `format=custom&size=1200x628` (`readFormat`).
+ * `mode=light` turns light mode on in Primary and Atmospheric, with White or Ice at 0%; other packs ignore it.
  */
 export function parseQuery(query: QueryInput): ToolState {
   const moodParam = readParam(query, 'mood')
@@ -163,22 +182,25 @@ export function parseQuery(query: QueryInput): ToolState {
   const pack = packParam && isPackId(packParam) ? packParam : DEFAULT_STATE.pack
   const seed = readSeed(readParam(query, 'seed'), DEFAULT_STATE.seed)
   const drag = parseDrag(readParam(query, 'from'), readParam(query, 'to'))
+  const light = readParam(query, 'mode') === 'light' && hasLightMode(getPack(pack))
+  const mix = parseMix(getPack(pack), readParam(query, 'mix'))
   return {
     mood,
     look: MOOD_LOOKS[mood],
     pack,
     seed,
     ...readFormat(readParam(query, 'format'), readParam(query, 'size')),
-    mix: parseMix(getPack(pack), readParam(query, 'mix')),
+    mix: light ? lightMix(getPack(pack), mix) : mix,
     ...(drag ? { drag } : {}),
     ...parseFilterQuery(query),
+    light,
   }
 }
 
 /**
  * The URL query (without "?") that reproduces the state. The mix's and the line's commas are left as they are, so the
- * link stays readable. A custom size follows the format (`format=custom&size=1200x628`). The filter goes last, and
- * only when one is on.
+ * link stays readable. `mode=light` follows the pack, only while light mode is on. A custom size follows the format
+ * (`format=custom&size=1200x628`). The filter goes last, and only when one is on.
  */
 export function toQuery(state: ToolState): string {
   const head = new URLSearchParams([
@@ -194,5 +216,5 @@ export function toQuery(state: ToolState): string {
     ['format', formatToQuery(state.format)],
     ...(state.format === 'custom' ? [['size', sizeName(frameSize(state))]] : []),
   ]).toString()
-  return [head, mix ? `mix=${mix}` : null, line, tail, filterQuery(state)].filter(Boolean).join('&')
+  return [head, isLight(state) ? 'mode=light' : null, mix ? `mix=${mix}` : null, line, tail, filterQuery(state)].filter(Boolean).join('&')
 }

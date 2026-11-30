@@ -12,14 +12,15 @@ const TITLE = 'History'
 
 /**
  * What a screen reader says for an entry: "Contour, Bold, Grain, 16:9, seed 15", "..., iPhone 16, seed 15", or with a
- * custom size "..., 1200 × 628, seed 15".
+ * custom size "..., 1200 × 628, seed 15"; in light mode "Contour, Primary, Light mode, ...".
  */
 export function entryName(query: string): string {
   const state = parseQuery(new URLSearchParams(query))
   const mood = MOOD_OPTIONS.find((option) => option.value === state.mood)?.label ?? state.mood
+  const light = state.light ? ['Light mode'] : []
   const filter = state.filter === 'none' ? [] : [FILTER_OPTIONS.find((option) => option.value === state.filter)?.label ?? state.filter]
   const format = state.format === 'custom' ? sizeLabel(frameSize(state)) : formatName(state.format)
-  return [mood, getPack(state.pack).name, ...filter, format, `seed ${state.seed}`].join(', ')
+  return [mood, getPack(state.pack).name, ...light, ...filter, format, `seed ${state.seed}`].join(', ')
 }
 
 /** An entry's picture has its format's shape, or its custom size's. */

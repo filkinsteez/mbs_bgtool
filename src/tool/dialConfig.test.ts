@@ -2,7 +2,7 @@ import { DialStore } from 'dialkit'
 import { describe, expect, it } from 'vitest'
 import { getPack } from '@/light'
 import { defaultMix, mixPercents, setShare, type ColorMix } from '@/light/color/mix'
-import { buildDialConfig, MIX_DIAL_KEY, mixPanelValue, MOOD_OPTIONS, readToolState, SEED_DIAL_KEY } from './dialConfig'
+import { buildDialConfig, LIGHT_DIAL_KEY, MIX_DIAL_KEY, mixPanelValue, MOOD_OPTIONS, panelLabels, panelMix, readToolState, SEED_DIAL_KEY } from './dialConfig'
 import { DEFAULT_STATE, parseQuery } from './state'
 
 describe('seed slider in the panel', () => {
@@ -92,5 +92,44 @@ describe('the look in the tool state', () => {
       expect(readToolState({ seed }, 'contour').look, `seed ${seed}`).toBe('contour.merged')
       expect(readToolState({ seed }, 'rush').look, `seed ${seed}`).toBe('rush.split')
     }
+  })
+})
+
+describe('the Light mode toggle', () => {
+  const primary = getPack('primary')
+
+  it('sits right after the color mix for Primary and Atmospheric only, reads "Light mode" and starts off', () => {
+    const id = 'light-check'
+    const paths = () => DialStore.getPanel(id)!.controls.map((control) => control.path)
+    const start = parseQuery({ pack: 'primary' })
+    DialStore.registerPanel(id, 'Check', buildDialConfig(start, 'Export', 'none'))
+    expect(paths().slice(0, 4)).toEqual(['colors', 'mix', LIGHT_DIAL_KEY, 'mood'])
+    expect(DialStore.getPanel(id)!.controls[2]).toMatchObject({ type: 'toggle' })
+    expect(DialStore.getValue(id, LIGHT_DIAL_KEY)).toBe(false)
+    expect(panelLabels('none')[LIGHT_DIAL_KEY]).toBe('Light mode')
+    DialStore.updatePanel(id, 'Check', buildDialConfig(start, 'Export', 'none', 'atmospheric'))
+    expect(paths()).toContain(LIGHT_DIAL_KEY)
+    for (const pack of ['bold', 'elemental'] as const) {
+      DialStore.updatePanel(id, 'Check', buildDialConfig(start, 'Export', 'none', pack))
+      expect(paths(), pack).not.toContain(LIGHT_DIAL_KEY)
+    }
+    DialStore.unregisterPanel(id)
+  })
+
+  it('starts on for a light link, and the picture leaves White or Ice out of the mix while it is on', () => {
+    const start = parseQuery({ pack: 'primary', mode: 'light' })
+    expect(buildDialConfig(start, 'Export', 'none')[LIGHT_DIAL_KEY]).toBe(true)
+    const values = { colors: 'primary', [MIX_DIAL_KEY]: mixPanelValue(defaultMix(primary)), [LIGHT_DIAL_KEY]: true }
+    const state = readToolState(values, 'sunset')
+    expect(state.light).toBe(true)
+    expect(mixPercents(primary, state.mix)).toEqual([65, 0, 35])
+    expect(panelMix(values, 'primary')).toEqual(defaultMix(primary))
+    expect(readToolState({ ...values, [LIGHT_DIAL_KEY]: false }, 'sunset').mix).toEqual(defaultMix(primary))
+  })
+
+  it('is off in Bold and Elemental whatever the panel holds', () => {
+    const state = readToolState({ colors: 'bold', [LIGHT_DIAL_KEY]: true }, 'sunset')
+    expect(state.light).toBe(false)
+    expect(state.mix).toEqual(defaultMix(getPack('bold')))
   })
 })

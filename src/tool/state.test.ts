@@ -39,6 +39,7 @@ describe('tool state in the URL', () => {
       filter: 'none',
       strength: 0.5,
       asymmetrical: true,
+      light: false,
     }
     const query = toQuery(state)
     expect(query).toBe('mood=contour&look=merged&pack=atmospheric&seed=43&format=4x5')
@@ -250,6 +251,7 @@ describe('dragged line in the URL', () => {
     filter: 'none',
     strength: 0.5,
     asymmetrical: true,
+    light: false,
   }
 
   it('round-trips a line, written after the pack with its commas as they are', () => {
@@ -337,5 +339,45 @@ describe('Rush, the third mood', () => {
     for (const value of ['1', 'Split', 'merged', '']) expect(parseQuery({ ...query, rush: value }), value).toEqual(plain)
     expect(parseQuery(new URLSearchParams('mood=contour&look=split&pack=elemental&seed=5&format=9x16'))).toEqual(plain)
     expect(parseQuery(new URLSearchParams('mood=rush&look=rim&pack=elemental&seed=5&format=9x16')).look).toBe('rush.split')
+  })
+})
+
+describe('light mode in the URL', () => {
+  const primary = getPack('primary')
+
+  it('is off by default and in every link without mode=light', () => {
+    expect(DEFAULT_STATE.light).toBe(false)
+    expect(parseQuery({ pack: 'primary' }).light).toBe(false)
+    expect(toQuery(parseQuery({ pack: 'primary' }))).not.toContain('mode=')
+  })
+
+  it('reads mode=light in Primary and Atmospheric, with White or Ice at 0% and the others in ratio, and writes it after the pack', () => {
+    const state = parseQuery(new URLSearchParams('mood=contour&look=merged&pack=primary&mode=light&seed=3&format=9x16'))
+    expect(state.light).toBe(true)
+    expect(mixPercents(primary, state.mix)).toEqual([65, 0, 35])
+    expect(toQuery(state)).toBe('mood=contour&look=merged&pack=primary&mode=light&mix=meta-blue:65,near-black:35&seed=3&format=9x16')
+    expect(parseQuery(new URLSearchParams(toQuery(state)))).toEqual(state)
+    const ice = parseQuery({ pack: 'atmospheric', mode: 'light' })
+    expect(ice.light).toBe(true)
+    expect(mixPercents(atmospheric, ice.mix)).toEqual([70, 0, 10, 10, 10])
+  })
+
+  it('takes White or Ice out of a light link’s mix that has it', () => {
+    const state = parseQuery({ pack: 'primary', mode: 'light', mix: 'white:20,meta-blue:60,near-black:20' })
+    expect(mixPercents(primary, state.mix)).toEqual([75, 0, 25])
+    expect(customMix(state)).toBe('meta-blue:75,near-black:25')
+  })
+
+  it('is ignored and dropped from the link in Bold and Elemental', () => {
+    for (const pack of ['bold', 'elemental']) {
+      const state = parseQuery({ pack, mode: 'light' })
+      expect(state.light, pack).toBe(false)
+      expect(state.mix, pack).toEqual(defaultMix(getPack(pack as 'bold' | 'elemental')))
+      expect(toQuery({ ...state, light: true }), pack).not.toContain('mode=')
+    }
+  })
+
+  it('ignores other mode values', () => {
+    for (const mode of ['dark', 'on', '1', 'Light']) expect(parseQuery({ pack: 'primary', mode }).light, mode).toBe(false)
   })
 })

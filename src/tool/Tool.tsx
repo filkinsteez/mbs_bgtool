@@ -5,7 +5,8 @@ import '@/styles/dial-panel.css'
 import '@/styles/tool.css'
 import { DialStore, useDialKitController } from 'dialkit'
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { frameAspect, getPack, type PackId } from '@/light'
+import { frameAspect, getPack, isPackId, type PackId } from '@/light'
+import { lightGroundIndex } from '@/light/color/lightMode'
 import { mixForPack } from '@/light/color/mix'
 import { COLOR_DESIGN_PACK, withColorMix } from '@/light/color/stage'
 import { buildScene, clampDrag, keepsLine, toolControls, type LightDrag } from './controls'
@@ -18,6 +19,7 @@ import {
   PANEL_ID,
   PANEL_NAME,
   panelLabels,
+  panelMix,
   readToolState,
   SEED_DIAL_KEY,
   SIZE_DIAL_KEY,
@@ -28,6 +30,7 @@ import { panelAccessFor, usePanelAccess } from './panelAccess'
 import { HistoryStrip } from './history/HistoryStrip'
 import { applyPanelValues, panelValues } from './history/panelValues'
 import { useHistory } from './history/useHistory'
+import { fullPanelMix, groundShareOf, rememberGround } from './lightToggle'
 import { MixControl } from './MixControl'
 import { FormatPicker } from './FormatPicker'
 import { CHOICE_PATH, shownChoice, type MoodChoice } from './moodChoices'
@@ -68,6 +71,7 @@ type ExportStatus = 'idle' | 'busy' | 'failed'
 const subscribePanel = (onChange: () => void) => DialStore.subscribe(PANEL_ID, onChange)
 const readPanelMood = () => DialStore.getValue(PANEL_ID, 'mood')
 const readPanelFilter = () => DialStore.getValue(PANEL_ID, FILTER_DIAL_KEY)
+const readPanelPack = () => DialStore.getValue(PANEL_ID, PACK_DIAL_KEY)
 const readNoMood = () => undefined
 
 const nextPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
@@ -98,6 +102,9 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
   const mood = isMoodId(panelMood) ? panelMood : start.mood
   const panelFilter = useSyncExternalStore(subscribePanel, readPanelFilter, readNoMood)
   const chosenFilter = readChoice(panelFilter ?? start.filter)
+  // The Light mode toggle shows for the pack chosen in the panel, Primary and Atmospheric only.
+  const panelPack = useSyncExternalStore(subscribePanel, readPanelPack, readNoMood)
+  const chosenPack = typeof panelPack === 'string' && isPackId(panelPack) ? panelPack : start.pack
   const [exportStatus, setExportStatus] = useState<ExportStatus>('idle')
   const [drag, setDrag] = useState(start.drag)
   const [dragging, setDragging] = useState(false)
@@ -115,14 +122,17 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
   const dragRef = useRef(start.drag)
   const panelMoodRef = useRef(start.mood)
   const dragEndedRef = useRef(false)
+  // Light mode as this component last saw it, and White's or Ice's share before light mode set it to 0%.
+  const lightRef = useRef(start.light)
+  const groundShareRef = useRef(groundShareOf(start.pack, start.mix))
 
   const exportLabel = exportStatus === 'busy' ? EXPORTING_LABEL : exportStatus === 'failed' ? EXPORT_FAILED_LABEL : EXPORT_LABEL
-  const config = useMemo(() => buildDialConfig(start, exportLabel, chosenFilter), [start, exportLabel, chosenFilter])
+  const config = useMemo(() => buildDialConfig(start, exportLabel, chosenFilter, chosenPack), [start, exportLabel, chosenFilter, chosenPack])
   const dial = useDialKitController(PANEL_NAME, config, { id: PANEL_ID, onAction: (action) => handleAction(action) })
   const { setValue } = dial
   const state = { ...readToolState(dial.values, mood), drag }
   const query = toQuery(state)
-  const { look, pack, seed, format, filter, strength, asymmetrical, mix } = state
+  const { look, pack, seed, format, filter, strength, asymmetrical, mix, light } = state
   const frame = frameSize(state)
   const aspect = stateAspect(state)
   const drawn = sceneLook(state)
@@ -133,8 +143,8 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
     const design = getPack(COLOR_DESIGN_PACK)
     const controls = toolControls(drawn, design, seed, aspect, drag)
     const built = buildScene(drawn, design, seed, controls, aspect)
-    return withFilter(withColorMix(built, getPack(pack), { shares: shares.split(',').map(Number) }), { filter, strength, asymmetrical })
-  }, [drawn, pack, seed, drag, aspect, filter, strength, asymmetrical, shares])
+    return withFilter(withColorMix(built, getPack(pack), { shares: shares.split(',').map(Number) }, light ? 1 : 0), { filter, strength, asymmetrical })
+  }, [drawn, pack, seed, drag, aspect, filter, strength, asymmetrical, shares, light])
 
   const labels = useMemo(() => panelLabels(chosenFilter), [chosenFilter])
   const access = useMemo(
@@ -190,6 +200,20 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
 
   useEffect(() => DialStore.subscribe(PANEL_ID, () => onPanelChange()), [])
 
+  // Turning light mode off brings White or Ice back at the share it had before, the other colors keeping their ratio.
+  const onLightChange = useEffectEvent(() => {
+    const values = DialStore.getValues(PANEL_ID)
+    const now = readToolState(values, mood)
+    const raw = panelMix(values, now.pack)
+    groundShareRef.current = rememberGround(now.pack, raw, groundShareRef.current)
+    if (now.light === lightRef.current) return
+    lightRef.current = now.light
+    const full = fullPanelMix(now.pack, raw, groundShareRef.current)
+    if (!now.light && full !== raw) DialStore.updateValues(PANEL_ID, { [MIX_DIAL_KEY]: mixPanelValue(full) })
+  })
+
+  useEffect(() => DialStore.subscribe(PANEL_ID, () => onLightChange()), [])
+
   // A new look, pack, seed or format keeps the line when the new scene's light can come near its start. A Contour light
   // whose new path passes far from the start would only reach an end of its track, so there the line goes. A format
   // counts by the frame's aspect, so a custom size counts too.
@@ -232,10 +256,14 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
     placeDrag(choice.drag && clampDrag(choice.drag))
   }
 
-  /** A new pack keeps Meta Blue's share, and its other colors share the rest evenly. */
+  /**
+   * A new pack keeps Meta Blue's share, and its other colors share the rest evenly. In light mode the share counts
+   * with White or Ice back, so the new pack doesn't start from the light mix.
+   */
   function choosePack(next: PackId) {
     if (next === pack) return
-    DialStore.updateValues(PANEL_ID, { [PACK_DIAL_KEY]: next, [MIX_DIAL_KEY]: mixPanelValue(mixForPack(getPack(pack), mix, getPack(next))) })
+    const from = fullPanelMix(pack, panelMix(dial.values, pack), groundShareRef.current)
+    DialStore.updateValues(PANEL_ID, { [PACK_DIAL_KEY]: next, [MIX_DIAL_KEY]: mixPanelValue(mixForPack(getPack(pack), from, getPack(next))) })
   }
 
   /** Custom size starts at the size of the frame shown, so the picture stays as it is until Width or Height changes. */
@@ -358,7 +386,13 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
             {
               paths: MIX_PATHS,
               node: (
-                <MixControl pack={getPack(pack)} mix={mix} onChange={(next) => setValue(MIX_DIAL_KEY, mixPanelValue(next))} onDragging={pictureMix.setDragging} />
+                <MixControl
+                  pack={getPack(pack)}
+                  mix={mix}
+                  onChange={(next) => setValue(MIX_DIAL_KEY, mixPanelValue(next))}
+                  onDragging={pictureMix.setDragging}
+                  hidden={light ? lightGroundIndex(getPack(pack)) : undefined}
+                />
               ),
               replace: true,
               card: 'colors',

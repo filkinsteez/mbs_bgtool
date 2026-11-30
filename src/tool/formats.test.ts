@@ -171,3 +171,10 @@ describe('device formats in the history', () => {
     expect(entryShape(query)).toEqual({ aspectRatio: '1200 / 628' })
   })
 })
+
+describe('a history entry in light mode', () => {
+  it('says Light mode after the pack, and only where the pack has one', () => {
+    expect(entryName('mood=contour&look=merged&pack=primary&mode=light&seed=15&format=16x9')).toBe('Contour, Primary, Light mode, 16:9, seed 15')
+    expect(entryName('mood=contour&look=merged&pack=bold&mode=light&seed=15&format=16x9')).toBe('Contour, Bold, 16:9, seed 15')
+  })
+})

@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { getPack, PACKS, type ColorPack } from '@/light'
-import { defaultMix, formatMix, linkMix, mixPercents, neighbourMixes, setColorOn, setShare, type ColorMix } from '@/light/color/mix'
+import { defaultMix, formatMix, linkMix, mixFromShares, mixPercents, neighbourMixes, setColorOn, setShare, type ColorMix } from '@/light/color/mix'
 import { HUE_ORDER, hueOrder } from '@/light/color/packs'
 import { MixControl, runStep, type MixRun } from './MixControl'
 
@@ -104,5 +104,24 @@ describe('the color percentages control', () => {
     expect(values(html).reduce((a, b) => a + b, 0)).toBe(100)
     const rows = [...html.matchAll(/<div class="tool-mix-row"[^>]*>/g)].map((match) => match[0].includes('data-off'))
     expect(rows).toEqual([false, false, true, false])
+  })
+})
+
+describe('the color rows in light mode', () => {
+  it('leave out White in Primary and Ice in Atmospheric, and show the others with their shares', () => {
+    const primary = getPack('primary')
+    const light = mixFromShares(primary, [0.65, 0, 0.35])!
+    const html = renderToStaticMarkup(createElement(MixControl, { pack: primary, mix: light, onChange: () => {}, hidden: at(primary, 'White') }))
+    expect(labels(html)).toEqual(['Meta Blue', 'Near-black'])
+    expect(values(html)).toEqual([65, 35])
+    const atmospheric = getPack('atmospheric')
+    const ice = mixFromShares(atmospheric, [0.7, 0, 0.1, 0.1, 0.1])!
+    const rows = renderToStaticMarkup(createElement(MixControl, { pack: atmospheric, mix: ice, onChange: () => {}, hidden: at(atmospheric, 'Ice') }))
+    expect(labels(rows)).toEqual(['Meta Blue', 'Steel', 'Slate', 'Near-black'])
+  })
+
+  it('show every row with light mode off', () => {
+    const primary = getPack('primary')
+    expect(labels(markup(primary, defaultMix(primary)))).toEqual(['White', 'Meta Blue', 'Near-black'])
   })
 })

@@ -31,6 +31,8 @@ interface MixControlProps {
   onChange: (mix: ColorMix) => void
   /** A slider drag starts (true) or ends (false). */
   onDragging?: (dragging: boolean) => void
+  /** The pack color whose row is left out: in light mode White or Ice, the ground, which counts as no color. */
+  hidden?: number
 }
 
 /**
@@ -38,14 +40,15 @@ interface MixControlProps {
  * swatch, from 0 to 100% in steps of 5% (MIX_STEP), with its share in whole percents. A drag, a click or an arrow key
  * sets the color to a step; the others share the rest in their ratios, rounded to whole steps, so every percentage is a
  * multiple of 5 and they always add up to 100 (runStep). An old link's mix may sit between steps until a slider moves.
- * 0% is off; at least two colors stay on, so the last two stop a step or more above it.
+ * 0% is off; at least two colors stay on, so the last two stop a step or more above it. The `hidden` color has no row;
+ * its share stays as it is (0% in light mode).
  */
-export function MixControl({ pack, mix, onChange, onDragging }: MixControlProps) {
+export function MixControl({ pack, mix, onChange, onDragging, hidden }: MixControlProps) {
   const rowsRef = useRef<HTMLDivElement>(null)
   const draggingRef = useRef(false)
   const runRef = useRef<MixRun | null>(null)
   const percents = mixPercents(pack, mix)
-  const order = hueOrder(pack)
+  const order = hueOrder(pack).filter((index) => index !== hidden)
   const step = Math.round(MIX_STEP * 100)
 
   function setColor(index: number, value: number) {

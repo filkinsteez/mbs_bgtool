@@ -1,5 +1,6 @@
 import type { DialConfig } from 'dialkit'
-import { DEVICE_FRAMES, EXPORT_ASPECTS, EXPORT_FORMATS, getPack, isDeviceFormat, isPackId, PACKS, type ColorPack, type DeviceFrame, type MoodId } from '@/light'
+import { DEVICE_FRAMES, EXPORT_ASPECTS, EXPORT_FORMATS, getPack, isDeviceFormat, isPackId, PACKS, type ColorPack, type DeviceFrame, type MoodId, type PackId } from '@/light'
+import { hasLightMode, lightMix } from '@/light/color/lightMode'
 import { defaultMix, mixFromShares, type ColorMix } from '@/light/color/mix'
 import { sizeName } from './customSize'
 import { filterDials, readFilter, STRENGTH_DIAL_KEYS, STRENGTH_LABELS, type FilterChoice } from './filterControl'
@@ -14,6 +15,12 @@ export const PACK_DIAL_KEY = 'colors'
 /** Panel key of the color mix. It is never drawn as DialKit's own control: the tool's slot takes its place. */
 export const MIX_DIAL_KEY = 'mix'
 /**
+ * Panel key of the Light mode toggle under the color sliders, shown only for Primary and Atmospheric (owner,
+ * 2026-11-25). It is `mode=light` in the URL while on.
+ */
+export const LIGHT_DIAL_KEY = 'lightMode'
+const LIGHT_LABEL = 'Light mode'
+/**
  * Panel key of the custom size (`1200x628`), which counts only while the format is `custom`. It is never drawn as
  * DialKit's own control: the Width and Height fields take its place.
  */
@@ -21,10 +28,11 @@ export const SIZE_DIAL_KEY = 'size'
 
 /**
  * Labels the panel shows in place of DialKit's, which come from the keys: the filter's slider reads "Strength" with
- * Grain and "Density" with Pixel (`STRENGTH_LABELS`). Its key stays `density` and its URL name `strength=`.
+ * Grain and "Density" with Pixel (`STRENGTH_LABELS`). Its key stays `density` and its URL name `strength=`. The light
+ * toggle reads "Light mode".
  */
 export function panelLabels(filter: FilterChoice): Readonly<Record<string, string>> {
-  return filter === 'none' ? {} : { [STRENGTH_DIAL_KEYS[filter]]: STRENGTH_LABELS[filter] }
+  return { [LIGHT_DIAL_KEY]: LIGHT_LABEL, ...(filter === 'none' ? {} : { [STRENGTH_DIAL_KEYS[filter]]: STRENGTH_LABELS[filter] }) }
 }
 
 /** The moods the panel offers, by the names the user sees; the code ids stay (`sunset` is Sunrise). */
@@ -87,16 +95,26 @@ function readMix(pack: ColorPack, value: unknown): ColorMix {
 }
 
 /**
- * The panel config, in panel order: the pack and its mix, the mood and the seed (Shuffle), the filter, the format and
- * its custom size, and Export. Defaults come from the state the page loaded with (the URL), so DialKit's first values
- * already match the link; the size starts as the size of the frame shown. The Density slider under Filter follows the
- * filter chosen in the panel, none while no filter is; DialKit keeps the other values and resets controls whose old
- * value no longer fits.
+ * The mix the panel keeps for a pack, as it is: in light mode it may still have White or Ice on, which the picture
+ * leaves out (readToolState gives the mix the picture draws).
  */
-export function buildDialConfig(initial: ToolState, exportLabel: string, filter: FilterChoice): DialConfig {
+export function panelMix(values: Readonly<Record<string, unknown>>, pack: PackId): ColorMix {
+  return readMix(getPack(pack), values[MIX_DIAL_KEY])
+}
+
+/**
+ * The panel config, in panel order: the pack, its mix and, for Primary and Atmospheric (`pack`, the pack chosen in the
+ * panel), the Light mode toggle, then the mood and the seed (Shuffle), the filter, the format and its custom size, and
+ * Export. Defaults come from the state the page loaded with (the URL), so DialKit's first values already match the
+ * link; the size starts as the size of the frame shown. The Density slider under Filter follows the filter chosen in
+ * the panel, none while no filter is; DialKit keeps the other values and resets controls whose old value no longer
+ * fits.
+ */
+export function buildDialConfig(initial: ToolState, exportLabel: string, filter: FilterChoice, pack: PackId = initial.pack): DialConfig {
   return {
     [PACK_DIAL_KEY]: { type: 'select', options: PACK_OPTIONS, default: initial.pack },
     [MIX_DIAL_KEY]: { type: 'text', default: mixPanelValue(initial.mix) },
+    ...(hasLightMode(getPack(pack)) ? { [LIGHT_DIAL_KEY]: initial.light } : {}),
     mood: { type: 'select', options: MOOD_OPTIONS, default: initial.mood },
     [SEED_DIAL_KEY]: [initial.seed, SEED_MIN, SEED_MAX, 1],
     ...filterDials(initial, filter),
@@ -108,20 +126,24 @@ export function buildDialConfig(initial: ToolState, exportLabel: string, filter:
 
 /**
  * Tool state from the panel's live values; anything missing or out of place falls back to a valid value. The look is
- * the mood's one look (`MOOD_LOOKS`). The mix is the panel's, which the color percentages set. The size is the
- * panel's while the format is `custom`, and left out otherwise.
+ * the mood's one look (`MOOD_LOOKS`). The mix is the panel's, which the color percentages set; in light mode with
+ * White or Ice at 0% (lightMix). Light mode is on only for a pack that has it. The size is the panel's while the
+ * format is `custom`, and left out otherwise.
  */
 export function readToolState(values: Readonly<Record<string, unknown>>, mood: MoodId): ToolState {
   const packValue = values[PACK_DIAL_KEY]
   const pack = typeof packValue === 'string' && isPackId(packValue) ? packValue : DEFAULT_STATE.pack
   const seed = readSeed(values[SEED_DIAL_KEY], DEFAULT_STATE.seed)
+  const light = values[LIGHT_DIAL_KEY] === true && hasLightMode(getPack(pack))
+  const mix = panelMix(values, pack)
   return {
     mood,
     look: MOOD_LOOKS[mood],
     pack,
     seed,
     ...readFormat(values.format, values[SIZE_DIAL_KEY]),
-    mix: readMix(getPack(pack), values[MIX_DIAL_KEY]),
+    mix: light ? lightMix(getPack(pack), mix) : mix,
     ...readFilter(values),
+    light,
   }
 }
