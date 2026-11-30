@@ -195,7 +195,8 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
     2026-11-06).
   - The panel is four numbered steps, top to bottom: "1. Pick a color
     pack" (the pack strips, then the color control once built), "2. Pick
-    a mood" (the moods, then Shuffle), "3. Apply a filter" (None, Grain,
+    a mood" (the moods, then three picture options in Contour and Sunrise
+    since 2026-11-24, then Shuffle), "3. Apply a filter" (None, Grain,
     Pixel and the filter's Strength), "4. Export" (Format and the Export
     button, and since 2026-11-17 Share under it). Each step's title folds
     the step open and shut, with a chevron at its right; every step is
@@ -253,8 +254,8 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
   makes every block one square cell of Density's size, on an even grid with
   lines on every cell edge, and the colors and lines follow the same rules.
   The link has `asymmetrical=off` only while it is off, so old links and
-  history rows open with it on. Grain's slider still reads "Strength". Mood is picked from
-  small pictures and Filter from icons, each with its name, not dropdowns
+  history rows open with it on. Grain's slider still reads "Strength". Mood and the options
+  under it are picked from small pictures and Filter from icons, each with its name, not dropdowns
   (Format is a dropdown since 2026-11-17, below); the pictures are fixed
   renders from `scripts/light/panel-pictures.mjs`, not live, in the Atmospheric pack
   whichever pack is picked. No free color pickers: Colors shows each pack
@@ -292,18 +293,30 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
   shows: the page's address with the state's query, built when Share is
   pressed. A toast then reads "Link copied" for about 2 seconds, or
   "Couldn't copy link" when the browser blocks copying.
-- Contour shape presets were tried and rolled back on 2026-11-17. At
-  11:38 AM the owner asked for presets in place of Shuffle ("can we add
-  presets for contour shapes rather than shuffle?", concept file "Shape
-  crops WIP", node 111:445), and ten tiles of Figma crops of the Meta
-  symbol and the rounded square went in. At 2:42 PM he found them boxy
-  and blurred next to the seed layouts ("this looks very rectangular, and
-  the shapes all look blurry compared to what we had"), and at 2:47 PM he
-  asked for the old Contour back ("mmmm i dont like this, can we roll
-  back to what we had for contour?"). Contour has Shuffle and the seed
-  layouts again. He still likes choosing the shape ("i like the idea of
-  selection but what we have isn't working right now"), so a new way to
-  pick Contour's shape needs his OK before it goes in.
+- Contour and Sunrise have three picture options under the Mood tiles,
+  with Shuffle under them (stakeholders, 2026-11-23: "Right now, to get
+  different positions of Sunrise, Contour, and Rush, you have to press
+  Shuffle and it feels like a slot machine"; owner, 2026-11-24: "we'll
+  want to add in 3 options for shapes, not sure what those would be
+  right now, so lets add in 3 others and keep shuffle for now.
+  eventually we'll remove the shuffle button but just so we don't pull
+  out any valuable shapes"). Their title reads "Shape" in Contour and
+  "Position" in Sunrise; Rush has only Shuffle. Each option is a seed the
+  tool already draws and, in Sunrise, a dragged line (`MOOD_CHOICES` in
+  `src/tool/moodChoices.ts`); a Contour option clears a dragged line. An
+  option's ring shows while the picture has its seed and line, so Shuffle
+  or a drag takes the ring away, and a link with that seed and line opens
+  with it. There is no new link parameter. The options are placeholders
+  until the stakeholders give the final three: Contour's Bend (seed 12),
+  Horizon (seed 8) and Wash (seed 27), each with one lit edge at 16:9,
+  and Sunrise's Rise (seed 5, lit from the bottom), Corner (seed 4, a
+  line from the bottom left corner to the top right) and Side (seed 11, a
+  line from the right edge to the left). They follow the Contour presets
+  tried and rolled back on 2026-11-17: ten tiles of Figma crops of the
+  Meta symbol and the rounded square in place of Shuffle, which the owner
+  found boxy and blurred next to the seed layouts ("this looks very
+  rectangular, and the shapes all look blurry compared to what we had").
+  Keep Shuffle until the owner asks to remove it.
 - Brief: `docs/light/BRIEF.md`. Roadmap: `docs/light/ROADMAP.md`.
 
 ## This is a RASTER tool (owner directive)
