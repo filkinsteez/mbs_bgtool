@@ -21,7 +21,8 @@ const newId = () => (typeof crypto.randomUUID === 'function' ? crypto.randomUUID
 
 /**
  * Records settled states: a state is recorded once its settled frame is drawn, it has stayed QUIET_MS, and no drag on
- * the image or press in the panel (a slider drag) is going on, so a drag or a slider move makes one record when it ends.
+ * the image, press in the panel (a slider drag) or typing in a panel field (Width, Height) is going on, so a drag, a
+ * slider move or a typed size makes one record when it ends.
  */
 class Recorder {
   query = ''
@@ -30,6 +31,7 @@ class Recorder {
   private pending: { query: string; thumb: string } | null = null
   private dragging = false
   private pressed = false
+  private typing = false
   /** The last state recorded or taken out: a redraw of it, after a resize say, only refreshes its picture. */
   private recorded: string | null = null
   private timer: ReturnType<typeof setTimeout> | undefined
@@ -56,7 +58,7 @@ class Recorder {
     this.recorded = this.query
   }
 
-  hold(kind: 'dragging' | 'pressed', on: boolean): void {
+  hold(kind: 'dragging' | 'pressed' | 'typing', on: boolean): void {
     this[kind] = on
     if (!on) this.tryCommit()
   }
@@ -72,7 +74,7 @@ class Recorder {
 
   private readonly tryCommit = (): void => {
     clearTimeout(this.timer)
-    if (!this.pending || this.dragging || this.pressed) return
+    if (!this.pending || this.dragging || this.pressed || this.typing) return
     const wait = this.changed + QUIET_MS - performance.now()
     if (wait > 0) this.timer = setTimeout(this.tryCommit, wait)
     else this.commit()
@@ -194,11 +196,17 @@ export function useHistory({ query, scene, dragging, panelRef, show }: HistoryOp
     const panel = panelRef.current
     const press = () => recorder.hold('pressed', true)
     const release = () => recorder.hold('pressed', false)
+    const startTyping = (event: FocusEvent) => event.target instanceof HTMLInputElement && recorder.hold('typing', true)
+    const stopTyping = (event: FocusEvent) => event.target instanceof HTMLInputElement && recorder.hold('typing', false)
     panel?.addEventListener('pointerdown', press, true)
+    panel?.addEventListener('focusin', startTyping)
+    panel?.addEventListener('focusout', stopTyping)
     window.addEventListener('pointerup', release, true)
     window.addEventListener('pointercancel', release, true)
     return () => {
       panel?.removeEventListener('pointerdown', press, true)
+      panel?.removeEventListener('focusin', startTyping)
+      panel?.removeEventListener('focusout', stopTyping)
       window.removeEventListener('pointerup', release, true)
       window.removeEventListener('pointercancel', release, true)
     }
