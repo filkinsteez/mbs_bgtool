@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FORMAT_SIZES, getPack } from '@/light'
+import { lightMix } from '@/light/color/lightMode'
 import { defaultMix } from '@/light/color/mix'
 import { COLOR_DESIGN_PACK, withColorMix } from '@/light/color/stage'
 import { buildScene, toolControls, type LightDrag } from './controls'
@@ -14,7 +15,7 @@ describe('the tool scene', () => {
     for (const look of Object.values(MOOD_LOOKS))
       for (const line of [undefined, drag]) {
         const frame = FORMAT_SIZES['9:16']
-        const picks: ScenePicks = { look, pack: 'elemental', seed: 7, frame, shares: defaultMix(getPack('elemental')).shares, filter: 'grain', strength: 0.4, asymmetrical: true }
+        const picks: ScenePicks = { look, pack: 'elemental', seed: 7, frame, shares: defaultMix(getPack('elemental')).shares, filter: 'grain', strength: 0.4, asymmetrical: true, ground: 0 }
         const aspect = frame.width / frame.height
         const design = getPack(COLOR_DESIGN_PACK)
         const built = buildScene(look, design, 7, toolControls(look, design, 7, aspect, line), aspect)
@@ -22,6 +23,20 @@ describe('the tool scene', () => {
         expect(toolScene(picks, line)).toEqual(before)
         expect(lightScene(picks, line)).toEqual(built)
       }
+  })
+
+  it("draws light mode's ground, so the preview, the timeline and Export video all show light mode", () => {
+    const primary = getPack('primary')
+    const shares = lightMix(primary, defaultMix(primary)).shares
+    const picks: ScenePicks = { look: MOOD_LOOKS.contour, pack: 'primary', seed: 4, frame: FORMAT_SIZES['16:9'], shares, filter: 'none', strength: 0.5, asymmetrical: true, ground: 1 }
+    const aspect = 16 / 9
+    const design = getPack(COLOR_DESIGN_PACK)
+    for (const line of [undefined, drag]) {
+      const built = buildScene(MOOD_LOOKS.contour, design, 4, toolControls(MOOD_LOOKS.contour, design, 4, aspect, line), aspect)
+      expect(toolScene(picks, line)).toEqual(withFilter(withColorMix(built, primary, { shares }, 1), { filter: 'none', strength: 0.5, asymmetrical: true }))
+      expect(toolScene(picks, line).colorMix?.ground).toBe(1)
+    }
+    expect(toolScene({ ...picks, ground: 0 }).colorMix?.ground).toBeUndefined()
   })
 
   it("takes the frame's shape from the export's size, as the export's renderer does", () => {

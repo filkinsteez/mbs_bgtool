@@ -147,8 +147,18 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
   const shares = pictureMix.shares
   const { width: frameWidth, height: frameHeight } = frame
   const picks = useMemo<ScenePicks>(
-    () => ({ look: drawn, pack, seed, frame: { width: frameWidth, height: frameHeight }, filter, strength, asymmetrical, shares: shares.split(',').map(Number) }),
-    [drawn, pack, seed, frameWidth, frameHeight, filter, strength, asymmetrical, shares],
+    () => ({
+      look: drawn,
+      pack,
+      seed,
+      frame: { width: frameWidth, height: frameHeight },
+      filter,
+      strength,
+      asymmetrical,
+      shares: shares.split(',').map(Number),
+      ground: light ? 1 : 0,
+    }),
+    [drawn, pack, seed, frameWidth, frameHeight, filter, strength, asymmetrical, shares, light],
   )
   const scene = useMemo(() => toolScene(picks, drag), [picks, drag])
   // The timeline moves the light along the path, the dragged line or the mood's default line (owner, 2026-11-30). Once

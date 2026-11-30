@@ -12,6 +12,8 @@ export interface ScenePicks extends FilterState {
   /** The export's size in pixels, which sets the frame's shape. */
   frame: FrameSize
   shares: readonly number[]
+  /** Light mode's ground (owner, 2026-11-25): 0 for the dark look, 1 for White or Ice (`ColorMixSettings.ground`). */
+  ground: number
 }
 
 /** Width / height of the frame as the export's renderer sees it; recipes with `compose` lay out the scene for it. */
@@ -24,8 +26,11 @@ export function lightScene(picks: ScenePicks, drag?: LightDrag): Scene {
   return buildScene(picks.look, design, picks.seed, toolControls(picks.look, design, picks.seed, aspect, drag), aspect)
 }
 
-/** The picture for a line: every pack draws one design, and the color stage gives it the pack's colors and the mix (always on, owner 2026-11-11). */
+/**
+ * The picture for a line: every pack draws one design, and the color stage gives it the pack's colors, the mix and in
+ * light mode its ground (always on, owner 2026-11-11).
+ */
 export function toolScene(picks: ScenePicks, drag?: LightDrag): Scene {
   const { filter, strength, asymmetrical } = picks
-  return withFilter(withColorMix(lightScene(picks, drag), getPack(picks.pack), { shares: picks.shares }), { filter, strength, asymmetrical })
+  return withFilter(withColorMix(lightScene(picks, drag), getPack(picks.pack), { shares: picks.shares }, picks.ground), { filter, strength, asymmetrical })
 }
