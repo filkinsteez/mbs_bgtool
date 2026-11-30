@@ -1,7 +1,7 @@
-// Whether the no-white styles leave the default pictures as they are: every pack's default mix in every mood at seeds
-// 1, 2 and 4 (16:9), drawn from a frozen copy of staging and from this worktree in each style, compared pixel by
-// pixel. Prints, per style, how many frames differ and the largest difference in 8-bit levels.
-//   node prototypes/two-color-fix/defaults-check.mjs [--styles 0,1,3,4] [--base staging]
+// Whether this worktree draws the pictures it must leave alone exactly as a base commit does: every pack's default mix
+// in every mood at seeds 1, 2 and 4 (16:9), and light mode in Primary and Atmospheric at their light default mix
+// (when the base has light mode), compared pixel by pixel. Prints how many frames differ and the largest difference.
+//   node prototypes/two-color-fix/defaults-check.mjs [--base agent/light-mode-ui] [--no-light]
 import fs from 'node:fs'
 import { frozenCopy, renderFrames } from './lib/render.mjs'
 
@@ -9,21 +9,24 @@ const arg = (name, fallback = null) => {
   const i = process.argv.indexOf(`--${name}`)
   return i >= 0 ? process.argv[i + 1] : fallback
 }
-const styles = arg('styles', '0,1,3,4').split(',').map(Number)
-const base = arg('base', 'staging')
+const base = arg('base', 'agent/light-mode-ui')
 const frames = []
-for (const pack of ['primary', 'bold', 'elemental', 'atmospheric'])
-  for (const mood of ['sunset', 'contour', 'rush'])
-    for (const seed of [1, 2, 4]) frames.push({ id: `${pack}-${mood}-s${seed}`, mood, pack, seed, format: '16x9', mix: null })
+for (const mood of ['sunset', 'contour', 'rush'])
+  for (const seed of [1, 2, 4]) {
+    for (const pack of ['primary', 'bold', 'elemental', 'atmospheric']) frames.push({ id: `${pack}-${mood}-s${seed}`, set: 'default mixes', mood, pack, seed, format: '16x9', mix: null })
+    if (!process.argv.includes('--no-light'))
+      for (const pack of ['primary', 'atmospheric']) frames.push({ id: `light-${pack}-${mood}-s${seed}`, set: 'light mode', mood, pack, seed, format: '16x9', mix: null, light: true })
+  }
 
 const copy = frozenCopy(base)
 try {
   const before = await renderFrames(frames, { root: copy })
-  for (const style of styles) {
-    const after = await renderFrames(frames.map((f) => ({ ...f, style })))
+  const after = await renderFrames(frames)
+  for (const set of new Set(frames.map((f) => f.set))) {
     let differ = 0
     let most = 0
-    for (const f of frames) {
+    const inSet = frames.filter((f) => f.set === set)
+    for (const f of inSet) {
       const a = before.get(f.id)
       const b = after.get(f.id)
       if (a.error || b.error) {
@@ -35,7 +38,7 @@ try {
       if (frameMost > 0) differ++
       most = Math.max(most, frameMost)
     }
-    console.log(`style ${style}: ${differ} of ${frames.length} default frames differ from ${base}; largest difference ${most} levels`)
+    console.log(`${set}: ${differ} of ${inSet.length} frames differ from ${base}; largest difference ${most} levels`)
   }
 } finally {
   fs.rmSync(copy, { recursive: true, force: true })

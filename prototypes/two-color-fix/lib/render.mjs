@@ -1,5 +1,5 @@
 // Draws frames as the tool draws them (color stage on, no filter), from this worktree or from a frozen copy of a
-// commit, with the no-white style of each frame put into the scene (colorMix.noWhite, read by prepareColorStage).
+// commit; a frame with `light` is drawn in light mode (the light mix, the ground on), as slider-sweep.mjs --light does.
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -23,7 +23,7 @@ export function frozenCopy(rev) {
 
 /**
  * Renders `frames` from the repo at `root`. A frame: { id, mood: 'sunset' | 'contour' | 'rush', pack, seed, format,
- * mix: { 'Meta Blue': 0.5, ... } (unnamed colors 0) or null for the default mix, style (no-white style), drag }.
+ * mix: { 'Meta Blue': 0.5, ... } (unnamed colors 0) or null for the default mix, light (light mode), drag }.
  * Returns a Map from id to { rgb, width, height } or { error }.
  */
 export async function renderFrames(frames, { root = WORKTREE, long = 480, supersample = 2, log = false } = {}) {
@@ -50,11 +50,11 @@ export async function renderFrames(frames, { root = WORKTREE, long = 480, supers
           mix = mixes.mixFromShares(pack, pack.colors.map((c) => f.mix[c.name] ?? 0))
           if (!mix) throw new Error(`not a valid mix: ${JSON.stringify(f.mix)}`)
         }
+        if (f.light) mix = (await harness.ssr('/src/light/color/lightMode.ts')).lightMix(pack, mix)
         const look = state.MOOD_LOOKS[f.mood]
         const drag = f.drag ? tool.clampDrag(f.drag) : undefined
         const controls = tool.toolControls(look, design, f.seed, aspect, drag)
-        const built = stage.withColorMix(tool.buildScene(look, design, f.seed, controls, aspect), pack, mix)
-        if (f.style) built.colorMix = { ...built.colorMix, noWhite: f.style }
+        const built = stage.withColorMix(tool.buildScene(look, design, f.seed, controls, aspect), pack, mix, f.light ? 1 : 0)
         const scene = filters.withFilter(built, { filter: 'none', strength: 0.5 })
         const [width, height] = aspect >= 1 ? [long, Math.round(long / aspect)] : [Math.round(long * aspect), long]
         const image = await harness.render({ scene, width, height, supersample })

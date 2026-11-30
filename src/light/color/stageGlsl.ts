@@ -239,8 +239,10 @@ vec3 colorStage(vec2 uv, vec3 radiance) {
   vec4 fa = sampleSmooth4(uMixFieldsA, uv);
   vec4 fb = sampleSmooth4(uMixFieldsB, uv);
   // With no white or light color on, the brightest light stays a light shade of the colors (stageNoWhite.ts).
-  yE = noWhiteLight(yE, noWhiteTop(fa, fb), noWhiteWhiteShare(fa, fb));
-  y = yE / uExposureScale;
+  if (uMixNoWhite.x > 0.0) {
+    yE = noWhiteLight(yE, noWhiteWhiteShare(fa, fb));
+    y = yE / uExposureScale;
+  }
   // On a meeting line of two far hues, every color's share meets softly (meetColors5): in light enough for a white
   // middle to read as white (meetBridgeLit) through white, and the light rises (meetBridgeLight); in dim light, where a
   // lifted middle would still read grey, each color dims toward its own dark shade and they meet near black

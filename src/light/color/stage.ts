@@ -18,7 +18,7 @@ import { COLOR_STAGE_GLSL } from './stageGlsl'
 import { keptDark, lightCounts, lightGroundLevel, lightModeUniforms } from './stageLight'
 import { blurGrid, buildFields, COVERAGE_SPLIT, GRID_SHORT, gridSize, lightSlope, lookParts, makeNoise, mulberry32, VISIBLE, type StageField, type StageGrid } from './stageFields'
 import { assignFields, colorFields, coloredByParts, farPairs, guardedParts, KIND_DARK, KIND_PLAIN, KIND_TO_NEIGHBOR, lightPartHolds, neighbourPairs, softFields, solveWeights, stageColors, stageDimPaths, STAGE_SHARPNESS, type StageColor } from './stageSolve'
-import { noWhiteRamp, noWhiteTops, noWhiteUniforms, setNoWhiteStyle, type NoWhiteStyle } from './stageNoWhite'
+import { noWhiteAmount, noWhiteRamp, noWhiteUniforms } from './stageNoWhite'
 
 /**
  * The pack every design is drawn in while the color stage is on, so one mood, seed, drag and format give one
@@ -460,10 +460,8 @@ export function prepareColorStage(input: ColorStageInput): PreparedColorStage | 
   const pack = getPack(isPackId(input.settings.pack) ? input.settings.pack : COLOR_DESIGN_PACK)
   const mix = mixFromShares(pack, input.settings.shares) ?? defaultMix(pack)
   const level = lightGroundLevel(pack, input.settings)
-  const style = ((input.settings as { noWhite?: number }).noWhite ?? 0) as NoWhiteStyle
-  setNoWhiteStyle(style)
   // Shares to nine places, so a mix that differs from one solved ahead of time only in rounding finds that solve.
-  const solveKey = `${key}|${pack.id}|${mix.shares.map((share) => share.toFixed(9)).join(',')}${level > 0 ? `|ground ${level}` : ''}|${style}`
+  const solveKey = `${key}|${pack.id}|${mix.shares.map((share) => share.toFixed(9)).join(',')}${level > 0 ? `|ground ${level}` : ''}`
   const { fields, grid } = design
   let solved = solves.get(solveKey)
   if (!solved) {
@@ -511,11 +509,13 @@ export function prepareColorStage(input: ColorStageInput): PreparedColorStage | 
     solved = remember(solves, solveKey, { colors, assignment, byParts, ...solution, ...drawn, bridge, darkBridge, lift, kept })
   }
   lastReport = { hexes: solved.colors.map((c) => c.hex), light: solved.light, reads: solved.reads, fields: solved.assignment.map((f) => fields[f]?.name ?? '') }
-  const textures = { ...fieldTextures(input.gpu, grid, solved.values), uMixRamps: rampTexture(input.gpu, solved.colors, grid, solved, pack.id) }
+  // With no white or light color on, the brightest light stays a light shade of the colors (stageNoWhite.ts).
+  const noWhite = noWhiteAmount(pack, solved.colors, level)
+  const textures = { ...fieldTextures(input.gpu, grid, solved.values), uMixRamps: rampTexture(input.gpu, solved.colors, grid, solved, pack.id, noWhite) }
   return {
     chunk: COLOR_STAGE_GLSL,
     // The engine's glow reads the colors' dim paths with these, so a glow fades through the same colors as its light.
-    uniforms: { ...stageUniforms(solved), uMixBridgeSize: [grid.width, grid.height], ...glowDimUniforms(stageDimPaths(solved.colors)), ...lightModeUniforms(pack, level, solved.colors) },
+    uniforms: { ...stageUniforms(solved), uMixBridgeSize: [grid.width, grid.height], ...glowDimUniforms(stageDimPaths(solved.colors)), ...lightModeUniforms(pack, level, solved.colors), ...noWhiteUniforms(solved.colors, noWhite, grid.seen ?? grid.lightness) },
     textures,
     release() {
       for (const target of Object.values(textures)) input.gpu.release(target)
@@ -523,21 +523,19 @@ export function prepareColorStage(input: ColorStageInput): PreparedColorStage | 
   }
 }
 
-function stageUniforms({ colors, weights, byParts, values }: Solved): UniformMap {
+function stageUniforms({ colors, weights, byParts }: Solved): UniformMap {
   const color = new Float32Array(20)
   const turn = new Float32Array(20)
   const field = new Float32Array(20)
-  const tops = noWhiteTops(colors)
   colors.slice(0, 5).forEach((c, k) => {
     // In a look colored by its parts every color takes its share of the area at whatever light is there, so the shader
     // neither masks nor turns it: it shows the color's ramp at the pixel's light (pale where bright, deep where dim).
     color.set([...c.unit, byParts ? KIND_PLAIN : c.kind], 4 * k)
     const range = c.kind === KIND_TO_NEIGHBOR ? c.turn : c.fade
     turn.set([c.neighborIndex, c.edge, range[0], range[1]], 4 * k)
-    field.set([k, weights[k], c.lightness ** 3, tops[k]], 4 * k)
+    field.set([k, weights[k], c.lightness ** 3, 0], 4 * k)
   })
   return {
-    ...noWhiteUniforms(colors, byParts ? values[7] : undefined),
     uMixCount: Math.min(5, colors.length),
     uMixColor: color,
     uMixTurn: turn,
@@ -600,16 +598,17 @@ export function colorRamp(unit: readonly number[], path: readonly DimPoint[] = [
  * Every color's ramp as one texture: a row per color, a column per step; below the five ramp rows, the meeting lines
  * on the stage grid (the spill in red, the dark lines in green, the lift in blue, row 5 the grid's top row), and in
  * light mode below those, on the stage grid too, where the dark look is kept (red). They share the texture because one
- * more would take a look's shader past WebGL's 16 texture units.
+ * more would take a look's shader past WebGL's 16 texture units. `noWhite`: how much the pale shades keep their color
+ * (noWhiteRamp).
  */
-function rampTexture(gpu: Gpu, colors: readonly StageColor[], grid: StageGrid, { bridge, darkBridge, lift, kept }: Pick<Solved, 'bridge' | 'darkBridge' | 'lift' | 'kept'>, pack: PackId): Target {
+function rampTexture(gpu: Gpu, colors: readonly StageColor[], grid: StageGrid, { bridge, darkBridge, lift, kept }: Pick<Solved, 'bridge' | 'darkBridge' | 'lift' | 'kept'>, pack: PackId, noWhite: number): Target {
   const gl = gpu.gl
   const width = Math.max(RAMP_STEPS, grid.width)
   const height = 5 + grid.height * (kept ? 2 : 1)
   const data = new Float32Array(width * height * 4)
   colors.slice(0, 5).forEach((c, k) => {
     const own = rampFor(c.hex, pack)
-    const ramp = own ? rampSteps(noWhiteRamp(own, colors), RAMP_STEPS) : colorRamp(c.unit, c.path)
+    const ramp = own ? rampSteps(noWhiteRamp(own, noWhite), RAMP_STEPS) : colorRamp(c.unit, c.path)
     for (let j = 0; j < RAMP_STEPS; j++) data.set([ramp[3 * j], ramp[3 * j + 1], ramp[3 * j + 2], 1], 4 * (k * width + j))
   })
   for (let y = 0; y < grid.height; y++)
