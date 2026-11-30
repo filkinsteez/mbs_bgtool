@@ -22,7 +22,14 @@ import {
  * four times the size.
  */
 export const VIDEO_LONG_SIDE = 1920
-/** Bits per pixel and frame, so the dither in long dark gradients survives the encoder. */
+/**
+ * Every frame's quantizer where the browser's encoder takes one (constant quality, `bitrateMode: 'quantizer'`). 8-bit
+ * H.264 smooths away the dither of long dark gradients at any practical size, so they show faint steps when their
+ * contrast is raised; 10 keeps them smoother than 14 or 18, and than Apple's encoder at a bitrate, which spends far
+ * fewer bits than asked on these pictures and leaves 16 px blocks.
+ */
+export const VIDEO_QUANTIZER = 10
+/** Otherwise a bitrate of this many bits per pixel and frame. */
 const BITS_PER_PIXEL = 0.3
 /** A key frame every 2 s. */
 const KEY_EVERY = 2 * MOTION_FPS
@@ -33,9 +40,11 @@ const PACE_SHARE = 0.05
 /** Frames drawn: the growth's frames and the first frame of the hold; the rest of the hold repeats that frame. */
 const DRAWN_FRAMES = MOTION_SECONDS * MOTION_FPS + 1
 
-/** H.264 levels by the largest frame (macroblocks) and the most macroblocks a second (H.264 table A-1). */
+/**
+ * H.264 levels by the largest frame (macroblocks) and the most macroblocks a second (H.264 table A-1), from 4.2, whose
+ * bitrate limit (62.5 Mbit/s in High) leaves room for a constant-quality stream.
+ */
 const AVC_LEVELS = [
-  { id: '28', frame: 8192, rate: 245_760 },
   { id: '2a', frame: 8704, rate: 522_240 },
   { id: '32', frame: 22_080, rate: 589_824 },
   { id: '33', frame: 36_864, rate: 983_040 },
@@ -127,6 +136,8 @@ export interface VideoOutcome {
   height: number
   frames: number
   codec: string
+  /** The quantizer of every frame, or null when the encoder ran at a bitrate. */
+  quantizer: number | null
   bytes: number
   ms: number
 }
@@ -157,11 +168,14 @@ const BROWSER: VideoDeps = {
   save: download,
 }
 
-/** The first encoder config the browser takes for this size. */
-async function encoderConfig(width: number, height: number, deps: VideoDeps): Promise<VideoEncoderConfig> {
+/** The first encoder config the browser takes for this size: the best profile, at constant quality where it can. */
+async function encoderConfig(width: number, height: number, deps: VideoDeps): Promise<{ config: VideoEncoderConfig; quantizer: number | null }> {
   for (const codec of avcCodecs(width, height)) {
-    const config: VideoEncoderConfig = { codec, width, height, bitrate: videoBitrate(width, height), framerate: MOTION_FPS, latencyMode: 'quality', avc: { format: 'avc' } }
-    if (await deps.supported(config)) return config
+    const base: VideoEncoderConfig = { codec, width, height, framerate: MOTION_FPS, latencyMode: 'quality', avc: { format: 'avc' } }
+    const quality: VideoEncoderConfig = { ...base, bitrateMode: 'quantizer' }
+    if (await deps.supported(quality)) return { config: quality, quantizer: VIDEO_QUANTIZER }
+    const rate: VideoEncoderConfig = { ...base, bitrateMode: 'variable', bitrate: videoBitrate(width, height) }
+    if (await deps.supported(rate)) return { config: rate, quantizer: null }
   }
   throw new Error(`This browser can't encode H.264 video at ${width} x ${height}.`)
 }
@@ -180,7 +194,8 @@ export async function exportVideo(request: VideoRequest, deps: VideoDeps = BROWS
   const full = FORMAT_SIZES[request.format]
   const aspect = full.width / full.height
   throwIfAborted(signal)
-  const config = await encoderConfig(width, height, deps)
+  const { config, quantizer } = await encoderConfig(width, height, deps)
+  const frameOptions = quantizer === null ? {} : { avc: { quantizer } }
   throwIfAborted(signal)
   const drawer = deps.drawer(width, height, aspect, signal)
   const target = new BufferTarget()
@@ -244,7 +259,7 @@ export async function exportVideo(request: VideoRequest, deps: VideoDeps = BROWS
         frame = drawer.copy(hold, timestamp, duration)
       }
       try {
-        encoder.encode(frame, { keyFrame: k % KEY_EVERY === 0 })
+        encoder.encode(frame, { keyFrame: k % KEY_EVERY === 0, ...frameOptions })
       } finally {
         frame.close()
       }
@@ -260,7 +275,7 @@ export async function exportVideo(request: VideoRequest, deps: VideoDeps = BROWS
     if (!buffer) throw new Error('The MP4 writer returned no file.')
     deps.save(new Blob([buffer], { type: 'video/mp4' }), request.fileName)
     progress(1)
-    return { fileName: request.fileName, width, height, frames: MOTION_FRAMES, codec: config.codec, bytes: buffer.byteLength, ms: performance.now() - started }
+    return { fileName: request.fileName, width, height, frames: MOTION_FRAMES, codec: config.codec, quantizer, bytes: buffer.byteLength, ms: performance.now() - started }
   } catch (error) {
     if (output.state === 'pending' || output.state === 'started') await output.cancel().catch(() => undefined)
     throw error

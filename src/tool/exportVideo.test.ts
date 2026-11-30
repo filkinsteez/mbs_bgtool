@@ -34,7 +34,7 @@ interface Log {
   pixels: number
   frames: { timestamp: number; duration: number }[]
   closed: number
-  encoded: { timestamp: number; keyFrame: boolean }[]
+  encoded: { timestamp: number; keyFrame: boolean; quantizer: number | null }[]
   saved: { blob: Blob; fileName: string }[]
   disposed: boolean
   encoder: FakeEncoder | null
@@ -59,7 +59,7 @@ class FakeEncoder implements VideoEncoderLike {
 
   encode(frame: VideoFrame, options?: VideoEncoderEncodeOptions) {
     const keyFrame = options?.keyFrame ?? false
-    this.log.encoded.push({ timestamp: frame.timestamp, keyFrame })
+    this.log.encoded.push({ timestamp: frame.timestamp, keyFrame, quantizer: options?.avc?.quantizer ?? null })
     if (this.log.encoded.length === this.failAt) {
       this.callbacks.error(new Error('The encoder broke'))
       return
@@ -206,9 +206,9 @@ describe('video size, codec and name', () => {
     expect(videoSize('tv')).toEqual({ width: 1920, height: 1080 })
   })
 
-  it('asks for H.264 High first, then Main and Constrained Baseline, at the lowest level that holds the size', () => {
-    expect(avcCodecs(1920, 1080)).toEqual(['avc1.640028', 'avc1.4d0028', 'avc1.42e028'])
-    expect(avcCodecs(1080, 1920)[0]).toBe('avc1.640028')
+  it('asks for H.264 High first, then Main and Constrained Baseline, at the lowest level from 4.2 that holds the size', () => {
+    expect(avcCodecs(1920, 1080)).toEqual(['avc1.64002a', 'avc1.4d002a', 'avc1.42e02a'])
+    expect(avcCodecs(1080, 1920)[0]).toBe('avc1.64002a')
     expect(avcCodecs(1920, 1920)[0]).toBe('avc1.640032')
     expect(avcCodecs(1536, 1920)[0]).toBe('avc1.640032')
     expect(videoBitrate(1920, 1080)).toBeGreaterThan(10_000_000)
@@ -245,7 +245,9 @@ describe('Export video', () => {
     expect(mp4.keys).toEqual([1, 61, 121])
     expect([mp4.width, mp4.height]).toEqual([1920, 1080])
     expect([...mp4.avcC]).toEqual([...AVCC])
-    expect(outcome).toMatchObject({ width: 1920, height: 1080, frames: 150, codec: 'avc1.640028', bytes: (await log.saved[0].blob.arrayBuffer()).byteLength })
+    expect(outcome).toMatchObject({ width: 1920, height: 1080, frames: 150, codec: 'avc1.64002a', quantizer: 10, bytes: (await log.saved[0].blob.arrayBuffer()).byteLength })
+    expect(log.configs[0]).toMatchObject({ codec: 'avc1.64002a', bitrateMode: 'quantizer', framerate: 30, avc: { format: 'avc' } })
+    expect(log.encoded.every((e) => e.quantizer === 10)).toBe(true)
 
     // Drawn: the growth's 120 frames by the pace, then the full line once; the hold repeats it.
     expect(log.pixels).toBe(0)
@@ -287,7 +289,14 @@ describe('Export video', () => {
   it('fails in plain words, before drawing, when the browser has no H.264 encoder for the size', async () => {
     const { deps, log } = fakeDeps({ supported: () => false })
     await expect(exportVideo(request('test-video|unsupported'), deps)).rejects.toThrow("This browser can't encode H.264 video at 1920 x 1080.")
-    expect(log.configs.map((c) => c.codec)).toEqual(['avc1.640028', 'avc1.4d0028', 'avc1.42e028'])
+    expect(log.configs.map((c) => `${c.codec} ${c.bitrateMode}`)).toEqual([
+      'avc1.64002a quantizer',
+      'avc1.64002a variable',
+      'avc1.4d002a quantizer',
+      'avc1.4d002a variable',
+      'avc1.42e02a quantizer',
+      'avc1.42e02a variable',
+    ])
     expect(log.draws).toHaveLength(0)
     expect(log.saved).toHaveLength(0)
   })
@@ -296,7 +305,16 @@ describe('Export video', () => {
     const lookKey = 'test-video|main'
     keepPace(paceKey(lookKey, LINE, startShare(LINE)), evenPace(startShare(LINE)))
     const { deps } = fakeDeps({ supported: (config) => config.codec.startsWith('avc1.4d') })
-    expect((await exportVideo(request(lookKey), deps)).codec).toBe('avc1.4d0028')
+    expect(await exportVideo(request(lookKey), deps)).toMatchObject({ codec: 'avc1.4d002a', quantizer: 10 })
+  })
+
+  it('runs at a bitrate, with no quantizer per frame, where the encoder has no constant quality', async () => {
+    const lookKey = 'test-video|bitrate'
+    keepPace(paceKey(lookKey, LINE, startShare(LINE)), evenPace(startShare(LINE)))
+    const { deps, log } = fakeDeps({ supported: (config) => config.bitrateMode !== 'quantizer' })
+    expect(await exportVideo(request(lookKey), deps)).toMatchObject({ codec: 'avc1.64002a', quantizer: null })
+    expect(log.configs.at(-1)).toMatchObject({ bitrateMode: 'variable', bitrate: videoBitrate(1920, 1080) })
+    expect(log.encoded.every((e) => e.quantizer === null)).toBe(true)
   })
 
   it('fails when the encoder fails, and saves nothing', async () => {
