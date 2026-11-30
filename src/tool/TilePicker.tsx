@@ -41,13 +41,14 @@ export function optionForKey(key: string, index: number, count: number, columns 
 interface TilePickerProps<T extends string> {
   label: string
   /**
-   * The choice's panel key, set as `data-dial-path` on the chosen tile so focus finds it again when the tiles are
+   * The choice's panel key, set as `data-dial-path` on the tile Tab reaches so focus finds it again when the tiles are
    * rebuilt (panelAccess) and page checks can focus it, as with DialKit's controls.
    */
   path: string
   kind: TileKind
   options: readonly TileOption<T>[]
-  value: T
+  /** The chosen option; null when the picture shows none of them, and then no tile is ringed. */
+  value: T | null
   onChange: (value: T) => void
   tile: (option: TileOption<T>) => ReactNode
   /** An info icon at the right end of the title row (InfoTip). */
@@ -58,11 +59,12 @@ interface TilePickerProps<T extends string> {
 
 /**
  * A panel choice drawn as rows of named tiles, the chosen one ringed. A radio group: the arrow keys move the choice,
- * and Tab reaches the chosen tile only.
+ * and Tab reaches the chosen tile only, or the first while none is chosen.
  */
 export function TilePicker<T extends string>({ label, path, kind, options, value, onChange, tile, info, columns = options.length }: TilePickerProps<T>) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
-  const chosen = options.find((option) => option.value === value) ?? options[0]
+  const chosen = options.find((option) => option.value === value)
+  const reached = chosen ?? options[0]
 
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const next = optionForKey(event.key, index, options.length, columns)
@@ -88,10 +90,10 @@ export function TilePicker<T extends string>({ label, path, kind, options, value
             type="button"
             role="radio"
             className="tool-tile"
-            aria-checked={option.value === chosen.value}
+            aria-checked={option === chosen}
             aria-label={option.label}
-            tabIndex={option.value === chosen.value ? 0 : -1}
-            data-dial-path={option.value === chosen.value ? path : undefined}
+            tabIndex={option === reached ? 0 : -1}
+            data-dial-path={option === reached ? path : undefined}
             onClick={() => onChange(option.value)}
             onKeyDown={(event) => handleKeyDown(event, index)}
           >
