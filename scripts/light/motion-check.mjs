@@ -493,15 +493,20 @@ try {
     await open(base)
     let downloads = 0
     page.on('download', () => downloads++)
-    await page.getByRole('button', { name: 'Export video', exact: true }).click()
+    // From the keyboard: Enter on Export video, then Enter on Cancel, which has the focus by then.
+    await page.getByRole('button', { name: 'Export video', exact: true }).focus()
+    await page.keyboard.press('Enter')
     await page.waitForSelector('.tool-progress', { timeout: 10_000 })
+    const focusedWhileBusy = await page.evaluate(() => document.activeElement?.textContent ?? null)
     await sleep(1500)
     const before = await page.evaluate(() => Number(document.querySelector('.tool-progress')?.getAttribute('aria-valuenow')))
-    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await page.keyboard.press('Enter')
     await sleep(1000)
+    const focusedAfter = await page.evaluate(() => document.activeElement?.textContent ?? null)
     const rowBack = await page.evaluate(() => [...document.querySelectorAll('.tool-panel button')].some((b) => b.textContent === 'Export video'))
     await sleep(3000)
     check('Cancel stops the export, brings the button back and saves nothing', rowBack && downloads === 0, `stopped at ${before}%`)
+    check('The keyboard stays on the row: Cancel takes the focus, then Export video again', focusedWhileBusy === 'Cancel' && focusedAfter === 'Export video', `${focusedWhileBusy}, then ${focusedAfter}`)
   }
   check('No errors on the page', errors.length === 0, errors.join(' | '))
 } finally {
