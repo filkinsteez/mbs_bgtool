@@ -8,8 +8,8 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalSt
 import { frameAspect, getPack, isPackId, type PackId } from '@/light'
 import { lightGroundIndex } from '@/light/color/lightMode'
 import { mixForPack } from '@/light/color/mix'
-import { COLOR_DESIGN_PACK, withColorMix } from '@/light/color/stage'
-import { buildScene, clampDrag, keepsLine, toolControls, type LightDrag } from './controls'
+import { COLOR_DESIGN_PACK } from '@/light/color/stage'
+import { clampDrag, keepsLine, type LightDrag } from './controls'
 import { clampSize, sizeName } from './customSize'
 import {
   buildDialConfig,
@@ -24,14 +24,15 @@ import {
   SEED_DIAL_KEY,
   SIZE_DIAL_KEY,
 } from './dialConfig'
-import { exportImage } from './exportImage'
-import { FILTER_DIAL_KEY, readChoice, withFilter } from './filterControl'
+import { exportImage, exportRequest } from './exportImage'
+import { FILTER_DIAL_KEY, readChoice } from './filterControl'
 import { panelAccessFor, usePanelAccess } from './panelAccess'
 import { HistoryStrip } from './history/HistoryStrip'
 import { applyPanelValues, panelValues } from './history/panelValues'
 import { useHistory } from './history/useHistory'
 import { fullPanelMix, groundShareOf, rememberGround } from './lightToggle'
 import { MixControl } from './MixControl'
+import { PlayButton, VideoExportRow } from './MotionControls'
 import { FormatPicker } from './FormatPicker'
 import { CHOICE_PATH, shownChoice, type MoodChoice } from './moodChoices'
 import { ChoicePicker, FilterPicker, MoodPicker, PackPicker } from './panelPickers'
@@ -39,7 +40,9 @@ import { Preview } from './Preview'
 import { copyText, LINK_COPIED, LINK_NOT_COPIED, shareLink } from './share'
 import { SizeFields } from './SizeFields'
 import { customMix, frameSize, isMoodId, parseQuery, randomSeed, sceneLook, toQuery, type FormatChoice, type SearchParams, type ToolState } from './state'
+import { toolScene, type ScenePicks } from './toolScene'
 import { ToolPanel } from './ToolPanel'
+import { usePlay, useVideoExport } from './useMotion'
 import { usePictureMix } from './usePictureMix'
 
 const EXPORT_LABEL = 'Export'
@@ -139,12 +142,18 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
   // Every pack draws one design, and the color stage gives it the pack's colors and the mix (always on, owner 2026-11-11).
   const pictureMix = usePictureMix(mixPanelValue(mix))
   const shares = pictureMix.shares
-  const scene = useMemo(() => {
-    const design = getPack(COLOR_DESIGN_PACK)
-    const controls = toolControls(drawn, design, seed, aspect, drag)
-    const built = buildScene(drawn, design, seed, controls, aspect)
-    return withFilter(withColorMix(built, getPack(pack), { shares: shares.split(',').map(Number) }, light ? 1 : 0), { filter, strength, asymmetrical })
-  }, [drawn, pack, seed, drag, aspect, filter, strength, asymmetrical, shares, light])
+  const { width: frameWidth, height: frameHeight } = frame
+  const picks = useMemo<ScenePicks>(
+    () => ({ look: drawn, pack, seed, frame: { width: frameWidth, height: frameHeight }, filter, strength, asymmetrical, shares: shares.split(',').map(Number) }),
+    [drawn, pack, seed, frameWidth, frameHeight, filter, strength, asymmetrical, shares],
+  )
+  const scene = useMemo(() => toolScene(picks, drag), [picks, drag])
+  // Play grows the line in the preview; with no line of the user's, the line it grew stays when it finishes.
+  const play = usePlay(picks, drag, query, (line) => {
+    if (!dragRef.current) placeDrag(line)
+  })
+  const previewScene = useMemo(() => (play.line ? toolScene(picks, play.line) : scene), [play.line, picks, scene])
+  const video = useVideoExport()
 
   const labels = useMemo(() => panelLabels(chosenFilter), [chosenFilter])
   const access = useMemo(
@@ -185,8 +194,10 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
   }
 
   function handleDragging(isDragging: boolean) {
-    if (isDragging) setDragHint(false)
-    else dragEndedRef.current = true
+    if (isDragging) {
+      setDragHint(false)
+      play.stop()
+    } else dragEndedRef.current = true
     setDragging(isDragging)
   }
 
@@ -289,6 +300,7 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
 
   async function startExport() {
     if (exportingRef.current) return
+    play.stop()
     exportingRef.current = true
     setExportStatus('busy')
     try {
@@ -333,11 +345,19 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
     </button>
   )
 
+  function startVideo() {
+    play.stop()
+    video.start(picks, drag, customMix(state), exportRequest(format === 'custom' ? frame : format))
+  }
+
+  const videoRow = <VideoExportRow status={video.status} progress={video.progress} onExport={startVideo} onCancel={video.cancel} />
+
   return (
     <main className="tool">
       <div className="tool-view">
         <Preview
-          scene={scene}
+          scene={previewScene}
+          playLine={play.line}
           exportSize={frame}
           paused={exportStatus === 'busy'}
           hint={dragHint}
@@ -409,7 +429,17 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
               node: <ChoicePicker mood={mood} value={shownChoice(mood, seed, drag)} onChange={choose} />,
               card: 'mood',
             },
-            { paths: SEED_PATHS, node: shuffleButton, replace: true, card: 'mood' },
+            {
+              paths: SEED_PATHS,
+              node: (
+                <>
+                  {shuffleButton}
+                  <PlayButton playing={play.playing} onToggle={play.toggle} />
+                </>
+              ),
+              replace: true,
+              card: 'mood',
+            },
             {
               paths: FILTER_PATHS,
               node: <FilterPicker value={filter} onChange={(next) => setValue(FILTER_DIAL_KEY, next)} />,
@@ -430,7 +460,16 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
               replace: true,
               card: 'export',
             },
-            { paths: EXPORT_PATHS, node: shareButton, card: 'export' },
+            {
+              paths: EXPORT_PATHS,
+              node: (
+                <>
+                  {videoRow}
+                  {shareButton}
+                </>
+              ),
+              card: 'export',
+            },
           ]}
           labels={labels}
         />

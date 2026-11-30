@@ -205,6 +205,63 @@
   margin-top: var(--card-bottom);
 }
 
+/* Export video's row while it runs (owner, 2026-11-25): a bar drawn like DialKit's sliders, with Cancel beside it. */
+.tool-progress-row {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  height: var(--dial-row-height);
+}
+
+.tool-progress {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--dial-radius);
+  background: var(--dial-surface);
+}
+
+.tool-progress-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--dial-surface-active);
+  transition: width 0.2s linear;
+}
+
+.tool-progress-label,
+.tool-progress-value {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--dial-text-label);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.tool-progress-label {
+  left: 10px;
+}
+
+.tool-progress-value {
+  right: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tool-panel .tool-progress-row > .dialkit-button {
+  flex: none;
+  padding: 0 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tool-progress-fill {
+    transition: none;
+  }
+}
+
 .tool-tiles {
   --tile-height: 40px;
   --shape-box: 18px;

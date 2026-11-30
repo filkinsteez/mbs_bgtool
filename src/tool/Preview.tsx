@@ -65,6 +65,16 @@ function framePoint(event: PointerEvent<HTMLElement>, frame: HTMLElement): Light
 
 const percent = (value: number) => `${(value * 100).toFixed(3)}%`
 
+/** Sets the drawn line's ends, in frame units. */
+function placeLine(elements: readonly (SVGLineElement | null)[], from: readonly number[], to: readonly number[]): void {
+  for (const element of elements) {
+    element?.setAttribute('x1', percent(from[0]))
+    element?.setAttribute('y1', percent(from[1]))
+    element?.setAttribute('x2', percent(to[0]))
+    element?.setAttribute('y2', percent(to[1]))
+  }
+}
+
 /** The canvas's accessible name. */
 const PREVIEW_NAME = 'Background preview'
 
@@ -109,9 +119,11 @@ export interface PreviewProps {
   onReset: () => void
   /** The settled frame of `scene` is on screen, with a small JPEG of it, or '' when the canvas can't be read. */
   onSettle?: (scene: Scene, thumb: string) => void
+  /** The line Play is growing, drawn as the dragged line is; null while Play isn't running. */
+  playLine?: LightDrag | null
 }
 
-export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, onReset, onSettle }: PreviewProps) {
+export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, onReset, onSettle, playLine = null }: PreviewProps) {
   const stageRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const lineRefs = useRef<(SVGLineElement | null)[]>([])
@@ -240,16 +252,12 @@ export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, o
   useEffect(() => () => cancelAnimationFrame(lineFrameRef.current), [])
 
   // The line shown is the one the image uses: both ends within the drag's reach.
-  const drawLine = (line: LightDrag) => {
-    const from = clampPoint(line.from)
-    const to = clampPoint(line.to)
-    for (const element of lineRefs.current) {
-      element?.setAttribute('x1', percent(from[0]))
-      element?.setAttribute('y1', percent(from[1]))
-      element?.setAttribute('x2', percent(to[0]))
-      element?.setAttribute('y2', percent(to[1]))
-    }
-  }
+  const drawLine = (line: LightDrag) => placeLine(lineRefs.current, clampPoint(line.from), clampPoint(line.to))
+
+  // Play's line is drawn as the image uses it, its end not rounded to the drag's 0.001 steps.
+  useLayoutEffect(() => {
+    if (playLine) placeLine(lineRefs.current, playLine.from, playLine.to)
+  }, [playLine])
 
   const sendLine = () => {
     lineFrameRef.current = 0
@@ -328,7 +336,7 @@ export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, o
       <div ref={frameRef} className="tool-frame" style={frameStyle}>
         <svg
           aria-hidden="true"
-          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none', display: dragging ? 'block' : 'none' }}
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none', display: dragging || playLine ? 'block' : 'none' }}
         >
           {DRAG_LINE_LAYERS.map((layer, index) => (
             // The opacity is on the group, so the line doesn't show through its own dot and arrowhead.
