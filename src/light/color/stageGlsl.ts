@@ -46,6 +46,16 @@ uniform float uMixBridge;
 uniform float uMixNarrow;
 uniform float uMixSoft;
 uniform vec2 uMixBridgeSize;
+// Prototype (light mode, ColorMixSettings.ground): the ground's level and its color at that level (linear), and each
+// color's own luminance (its hex's).
+uniform float uMixGround;
+uniform vec3 uMixGroundColor;
+uniform float uMixNominal[5];
+// Prototype: 1 the colors fade into the ground through their own paler shades (their ramps), 0 as a plain mix with it.
+uniform float uMixFade;
+// Prototype: how a color's light below its own counts toward covering the ground, as (light / own) to this power; under
+// 1 a dim glow keeps a pale tint of its color instead of fading into the ground.
+uniform float uMixFadeCurve;
 
 const int MIX_RAMP_STEPS = 32;
 
@@ -68,6 +78,18 @@ vec3 mixBridgeAt(vec2 uv) {
     sum += wy[j] * row;
   }
   return sum;
+}
+
+// Prototype (light mode, uMixFade 0): the light c (exposed) over the ground. Each color covers the ground as far as its
+// light reaches its own hex's luminance (w: the colors' shares here), so where its light is weaker the ground shows
+// through, as a light drawn over the ground.
+vec3 mixLightOver(vec3 c, float w[5], float yE) {
+  float cover = 0.0;
+  for (int k = 0; k < 5; k++) {
+    if (k >= uMixCount) continue;
+    cover += w[k] * clamp(yE / max(uMixNominal[k], 1e-6), 0.0, 1.0);
+  }
+  return c + (1.0 - cover) * uMixGroundColor;
 }
 
 float mixFieldValue(int index, vec4 a, vec4 b) {
@@ -171,10 +193,29 @@ vec3 mixNeighbours(vec3 plain, vec3 c[5], vec2 hs[5], float q[5]) {
   return mix(plainUnit, polar / max(dot(polar, LUMA), 1e-6), clamp(close / max(pairs, 1e-12), 0.0, 1.0));
 }
 
+// Prototype (light mode, uMixFade 1): where a color's light is weaker than its own (its hex's luminance), it rises
+// toward the ground's light instead, and the color shows its own shade at that light (its ramp), so it fades into the
+// ground through paler shades of itself; the last of the way takes the ground's color. Each color's part of the pixel
+// (w: its share) changes alone, so a color at or above its own light keeps today's look.
+vec3 mixLightShades(vec3 c, float w[5], float yE, float L, float near[5]) {
+  float yG = dot(uMixGroundColor, LUMA);
+  for (int k = 0; k < 5; k++) {
+    if (k >= uMixCount || w[k] <= 0.0) continue;
+    float t = clamp(yE / max(uMixNominal[k], 1e-6), 0.0, 1.0);
+    if (t >= 1.0) continue;
+    t = pow(t, uMixFadeCurve);
+    float yk = mix(yG, uMixNominal[k], t);
+    vec3 lifted = mix(mixColorAt(k, pow(max(yk, 0.0), 1.0 / 3.0), yk, near[k]) * yk, uMixGroundColor, (1.0 - t) * (1.0 - t));
+    c += w[k] * (lifted - mixColorAt(k, L, yE, near[k]) * yE);
+  }
+  return c;
+}
+
 vec3 colorStage(vec2 uv, vec3 radiance) {
   vec3 rad = max(radiance, vec3(0.0));
   float y = dot(rad, LUMA);
-  if (uMixCount <= 0 || y <= 1e-8) return radiance;
+  if (uMixCount <= 0) return radiance;
+  if (y <= 1e-8) return uMixGround > 0.0 ? uMixGroundColor / uExposureScale : radiance;
   float yE = y * uExposureScale;
   vec4 fa = sampleSmooth4(uMixFieldsA, uv);
   vec4 fb = sampleSmooth4(uMixFieldsB, uv);
@@ -357,6 +398,15 @@ vec3 colorStage(vec2 uv, vec3 radiance) {
   // With the soft blend, in the last few 8-bit levels above black, where no hue can be seen, the color goes to neutral,
   // so a dark color's tiny share can't flip a dim room's last levels between navy and plum as a part moves.
   if (uMixSoft > 0.5) m = mix(vec3(1.0), m / max(dot(m, LUMA), 1e-6), smoothstep(${NEAR_BLACK[0].toFixed(4)}, ${NEAR_BLACK[1].toFixed(4)}, pow(yE, 1.0 / 3.0)));
+  if (uMixGround > 0.0) {
+    // Prototype (light mode): the light as drawn below, over the ground.
+    vec3 drawn = m / max(dot(m, LUMA), 1e-6) * y * meetBridgeLight(yE, rise) / max(yE, 1e-8) * yDark / max(yE, 1e-8);
+    float w[5];
+    for (int k = 0; k < 5; k++) w[k] = k < uMixCount ? qk[k] / max(s2, 1e-6) : 0.0;
+    vec3 c = drawn * uExposureScale;
+    c = uMixFade > 0.5 ? mixLightShades(c, w, yE, L, near) : mixLightOver(c, w, yE);
+    return c / uExposureScale;
+  }
   // The design's luminance, whatever the colors and the mix, so the light and dark layout never moves; only a meeting
   // line's light rises (in light) or dims (in dim light).
   return m / max(dot(m, LUMA), 1e-6) * y * meetBridgeLight(yE, rise) / max(yE, 1e-8) * yDark / max(yE, 1e-8);

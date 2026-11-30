@@ -11,7 +11,7 @@ import { isRecipeId, type ColorMixSettings, type LensSettings, type RecipeContex
 import { defaultMix, META_BLUE_HEX, mixFromShares, type ColorMix } from './mix'
 import { linearToOklab, oklchToLinear } from './oklab'
 import { getPack, hueOrder, isPackId, type ColorPack, type PackId } from './packs'
-import { rampFor, rampSteps } from './ramps'
+import { rampFor, rampLinear, rampSteps } from './ramps'
 import { bandShares, brightEndFirst, carriedShares, type CarryWay } from './stageCarry'
 import { hexToLinear } from './srgb'
 import { COLOR_STAGE_GLSL } from './stageGlsl'
@@ -243,6 +243,39 @@ export function darkMeetingLines(grid: StageGrid, shares: readonly Float32Array[
   const lit = (k: number) => colors[k].kind !== KIND_DARK && colors[k].hex !== META_BLUE_HEX
   const out = farMeetings(grid, shares, colors, (a, c) => (lit(a) && colors[c].kind === KIND_DARK) || (lit(c) && colors[a].kind === KIND_DARK), new Float32Array(w * h).fill(DARK_LINE_POWER), () => 1)
   return blurGrid(out, w, h, DARK_LINE_SOFT).map((v) => Math.min(1, DARK_LINE_GAIN * v))
+}
+
+/** Prototype (light mode): the pack's light ground, Ice in Atmospheric and White in the other packs. */
+export function groundHex(pack: ColorPack): string {
+  return pack.colors.find((c) => c.name === 'Ice')?.hex ?? '#FFFFFF'
+}
+
+/**
+ * Prototype (light mode): the ground in linear light at a level: black at 0, the light ground's hex at 1, and between
+ * them the light ground's own shade (its ramp) at that share of its lightness.
+ */
+export function groundColor(pack: ColorPack, level: number): [number, number, number] {
+  const hex = groundHex(pack)
+  if (level <= 0) return [0, 0, 0]
+  if (level >= 1) return hexToLinear(hex)
+  const ramp = rampFor(hex, pack.id)
+  const own = linearToOklab(hexToLinear(hex))[0]
+  return ramp ? rampLinear(ramp, level * own) : (hexToLinear(hex).map((v) => v * level ** 3) as [number, number, number])
+}
+
+/** Prototype (light mode): the shader's ground and each color's own luminance. */
+function lightModeUniforms(pack: ColorPack, settings: ColorMixSettings, colors: readonly StageColor[]): UniformMap {
+  const luminance = (c: readonly number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+  const ground = Math.min(1, Math.max(0, settings.ground ?? 0))
+  const nominal = new Float32Array(5).fill(1)
+  colors.slice(0, 5).forEach((c, k) => (nominal[k] = luminance(hexToLinear(c.hex))))
+  return {
+    uMixGround: ground,
+    uMixGroundColor: groundColor(pack, ground),
+    uMixNominal: nominal,
+    uMixFade: settings.fade ?? 1,
+    uMixFadeCurve: Math.max(0.05, settings.fadeCurve ?? 0.5),
+  }
 }
 
 function smoothRange(v: number, [lo, hi]: readonly [number, number]): number {
@@ -493,7 +526,7 @@ export function prepareColorStage(input: ColorStageInput): PreparedColorStage | 
   return {
     chunk: COLOR_STAGE_GLSL,
     // The engine's glow reads the colors' dim paths with these, so a glow fades through the same colors as its light.
-    uniforms: { ...stageUniforms(solved), uMixBridgeSize: [grid.width, grid.height], ...glowDimUniforms(stageDimPaths(solved.colors)) },
+    uniforms: { ...stageUniforms(solved), uMixBridgeSize: [grid.width, grid.height], ...glowDimUniforms(stageDimPaths(solved.colors)), ...lightModeUniforms(pack, input.settings, solved.colors) },
     textures,
     release() {
       for (const target of Object.values(textures)) input.gpu.release(target)
