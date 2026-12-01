@@ -503,6 +503,18 @@
 }
 
 /*
+ * In light mode White's or Ice's row is greyed out and can't be changed. DialKit's value takes clicks of its own, for
+ * typing a number, so it is turned off along with the row.
+ */
+.tool-mix-row[data-disabled] {
+  opacity: 0.4;
+}
+
+.tool-mix-row[data-disabled] * {
+  pointer-events: none;
+}
+
+/*
  * The Format dropdown (FormatPicker), drawn as DialKit's select row: the name on the left, the chosen format's icon,
  * name and DialKit's chevron on the right. Its list is DialKit's dropdown (--dial-glass-bg, --dial-border,
  * --dial-radius and --dial-shadow-dropdown), 4px from the row and as wide as it, or as its card; FormatPicker sets its

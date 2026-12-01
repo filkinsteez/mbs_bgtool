@@ -16,7 +16,7 @@
 //     [--rev <commit>] [--patch <file>] [--out dir]
 //
 // --light sweeps light mode (owner, 2026-11-25) in the packs that have it, Primary and Atmospheric: each step set from
-// the light default mix (White or Ice at 0%, the others in ratio), the rows the panel shows (not White's or Ice's), and
+// the light default mix (White or Ice at 0%, the others in ratio), the rows the panel lets you move (not White's or Ice's), and
 // every frame drawn with the ground on.
 //
 // --rev draws a commit from a frozen copy (git archive, deleted at the end); without it the working tree is drawn as it
@@ -255,7 +255,7 @@ function summaryOf(runs, source, frameCount, seconds) {
   const lines = [
     `# Slider-step sweep: ${source}`,
     '',
-    `${new Date().toISOString()}. Each color's slider stepped across its whole range in 5% steps, each step set from the pack's default mix as a slider run sets it (\`runStep\`: \`linkMix(setStep(...))\`), in ${moods.map((m) => MOOD_NAME[m]).join(', ')} at seed${seeds.length > 1 ? 's' : ''} ${seeds.join(', ')}, ${format.replace('x', ':')}, in ${packIds.join(', ')}. ${frameCount} frames drawn as the tool draws them (\`toolControls\`, \`buildScene\`, \`withColorMix\`, no filter) at ${width} x ${height} px with ${SUPERSAMPLE}x supersampling, in ${seconds} s.${light ? " Light mode, in the packs that have it: each step set from the light default mix (White or Ice at 0%, the others in ratio), the rows the panel shows, the ground on." : ''}`,
+    `${new Date().toISOString()}. Each color's slider stepped across its whole range in 5% steps, each step set from the pack's default mix as a slider run sets it (\`runStep\`: \`linkMix(setStep(...))\`), in ${moods.map((m) => MOOD_NAME[m]).join(', ')} at seed${seeds.length > 1 ? 's' : ''} ${seeds.join(', ')}, ${format.replace('x', ':')}, in ${packIds.join(', ')}. ${frameCount} frames drawn as the tool draws them (\`toolControls\`, \`buildScene\`, \`withColorMix\`, no filter) at ${width} x ${height} px with ${SUPERSAMPLE}x supersampling, in ${seconds} s.${light ? " Light mode, in the packs that have it: each step set from the light default mix (White or Ice at 0%, the others in ratio), the rows the panel lets you move, the ground on." : ''}`,
     '',
     `A step is flagged when its mean Oklab difference is at least ${ratioLimit} times the median of the steps around it (up to ${WINDOW} on each side) and at least ${floor}, or when its worst ${BLOCK} x ${BLOCK} px block changes by at least ${peakFloor} and ${ratioLimit} times that block measure's median around it. Color share: the share of the worst block's change that is color rather than lightness. Curves: ${moods.map((m) => `\`curves-${m}.png\``).join(', ')}.`,
     '',

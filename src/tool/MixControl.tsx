@@ -31,8 +31,8 @@ interface MixControlProps {
   onChange: (mix: ColorMix) => void
   /** A slider drag starts (true) or ends (false). */
   onDragging?: (dragging: boolean) => void
-  /** The pack color whose row is left out: in light mode White or Ice, the ground, which counts as no color. */
-  hidden?: number
+  /** The pack color whose row is greyed out and can't be changed: in light mode White or Ice, the ground, which counts as no color. */
+  disabled?: number
 }
 
 /**
@@ -40,18 +40,20 @@ interface MixControlProps {
  * swatch, from 0 to 100% in steps of 5% (MIX_STEP), with its share in whole percents. A drag, a click or an arrow key
  * sets the color to a step; the others share the rest in their ratios, rounded to whole steps, so every percentage is a
  * multiple of 5 and they always add up to 100 (runStep). An old link's mix may sit between steps until a slider moves.
- * 0% is off; at least two colors stay on, so the last two stop a step or more above it. The `hidden` color has no row;
+ * 0% is off; at least two colors stay on, so the last two stop a step or more above it. The `disabled` color's row
+ * stays in its place, greyed out, and takes no drags, clicks or keys, so the rows don't move when light mode turns on;
  * its share stays as it is (0% in light mode).
  */
-export function MixControl({ pack, mix, onChange, onDragging, hidden }: MixControlProps) {
+export function MixControl({ pack, mix, onChange, onDragging, disabled }: MixControlProps) {
   const rowsRef = useRef<HTMLDivElement>(null)
   const draggingRef = useRef(false)
   const runRef = useRef<MixRun | null>(null)
   const percents = mixPercents(pack, mix)
-  const order = hueOrder(pack).filter((index) => index !== hidden)
+  const order = hueOrder(pack)
   const step = Math.round(MIX_STEP * 100)
 
   function setColor(index: number, value: number) {
+    if (index === disabled) return
     const { mix: next, run } = runStep(pack, runRef.current, mix, index, value)
     runRef.current = run
     if (!sameMix(next, mix)) onChange(next)
@@ -64,7 +66,7 @@ export function MixControl({ pack, mix, onChange, onDragging, hidden }: MixContr
   }
 
   function handleKey(event: KeyboardEvent<HTMLDivElement>, index: number) {
-    if (event.altKey || event.ctrlKey || event.metaKey) return
+    if (index === disabled || event.altKey || event.ctrlKey || event.metaKey) return
     const next = stepForKey(pack, mix, index, event.key)
     if (next === null) return
     event.preventDefault()
@@ -72,14 +74,15 @@ export function MixControl({ pack, mix, onChange, onDragging, hidden }: MixContr
   }
 
   // DialKit's sliders take no focus or keys of their own; as usePanelAccess does for the panel's other sliders, each
-  // track gets a slider's tab stop and values.
+  // track gets a slider's tab stop and values. The disabled color's track is skipped by Tab.
   useLayoutEffect(() => {
     const tracks = rowsRef.current?.querySelectorAll<HTMLElement>('.dialkit-slider') ?? []
     tracks.forEach((track, row) => {
       const index = order[row]
       if (index === undefined) return
       const [lowest, highest] = stepRange(pack, mix, index)
-      track.setAttribute('tabindex', '0')
+      track.setAttribute('tabindex', index === disabled ? '-1' : '0')
+      track.toggleAttribute('aria-disabled', index === disabled)
       track.setAttribute('role', 'slider')
       track.setAttribute('aria-label', pack.colors[index].name)
       track.setAttribute('aria-valuemin', String(Math.round(lowest * 100)))
@@ -99,6 +102,7 @@ export function MixControl({ pack, mix, onChange, onDragging, hidden }: MixContr
             className="tool-mix-row"
             style={{ '--mix-color': color.hex } as CSSProperties}
             data-off={isColorOn(mix, index) ? undefined : ''}
+            data-disabled={index === disabled ? '' : undefined}
             onKeyDown={(event) => handleKey(event, index)}
             onPointerDown={() => dragging(true)}
             onPointerUp={() => dragging(false)}

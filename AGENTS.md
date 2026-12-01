@@ -34,9 +34,12 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
     for pixel as before. The link has `mode=light` only while it is on;
     Bold and Elemental ignore it and leave it out of the link.
   - The ground is White in Primary and Ice in Atmospheric. While light
-    mode is on, White's row (Ice's) is hidden and its share is 0%, the
-    other colors keeping their ratio on 5% steps; turning it off brings
-    White or Ice back at the share it had.
+    mode is on, White's row (Ice's) stays in its place, greyed out at 0%,
+    and can't be changed, so the rows under it don't move up (owner,
+    2026-11-30: "i dont like how these jump (we're removing a color) we
+    should probably just disable"); the other colors keep their ratio on
+    5% steps. Turning it off brings White or Ice back at the share it
+    had.
   - Where a color's light reaches its own hex's luminance nothing
     changes. Where it is weaker, the color rises toward the ground
     through its own paler shades (its ramp) instead of falling to black.

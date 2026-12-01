@@ -108,20 +108,27 @@ describe('the color percentages control', () => {
 })
 
 describe('the color rows in light mode', () => {
-  it('leave out White in Primary and Ice in Atmospheric, and show the others with their shares', () => {
+  const disabledRows = (html: string) => [...html.matchAll(/<div class="tool-mix-row"[^>]*>/g)].map((match) => match[0].includes('data-disabled'))
+
+  it('keep White in Primary and Ice in Atmospheric in their place, disabled at 0%, and show the others with their shares', () => {
     const primary = getPack('primary')
     const light = mixFromShares(primary, [0.65, 0, 0.35])!
-    const html = renderToStaticMarkup(createElement(MixControl, { pack: primary, mix: light, onChange: () => {}, hidden: at(primary, 'White') }))
-    expect(labels(html)).toEqual(['Meta Blue', 'Near-black'])
-    expect(values(html)).toEqual([65, 35])
+    const html = renderToStaticMarkup(createElement(MixControl, { pack: primary, mix: light, onChange: () => {}, disabled: at(primary, 'White') }))
+    expect(labels(html)).toEqual(['White', 'Meta Blue', 'Near-black'])
+    expect(values(html)).toEqual([0, 65, 35])
+    expect(disabledRows(html)).toEqual([true, false, false])
     const atmospheric = getPack('atmospheric')
     const ice = mixFromShares(atmospheric, [0.7, 0, 0.1, 0.1, 0.1])!
-    const rows = renderToStaticMarkup(createElement(MixControl, { pack: atmospheric, mix: ice, onChange: () => {}, hidden: at(atmospheric, 'Ice') }))
-    expect(labels(rows)).toEqual(['Meta Blue', 'Steel', 'Slate', 'Near-black'])
+    const rows = renderToStaticMarkup(createElement(MixControl, { pack: atmospheric, mix: ice, onChange: () => {}, disabled: at(atmospheric, 'Ice') }))
+    expect(labels(rows)).toEqual(['Meta Blue', 'Ice', 'Steel', 'Slate', 'Near-black'])
+    expect(values(rows)).toEqual([70, 0, 10, 10, 10])
+    expect(disabledRows(rows)).toEqual([false, true, false, false, false])
   })
 
-  it('show every row with light mode off', () => {
+  it('show every row enabled with light mode off', () => {
     const primary = getPack('primary')
-    expect(labels(markup(primary, defaultMix(primary)))).toEqual(['White', 'Meta Blue', 'Near-black'])
+    const html = markup(primary, defaultMix(primary))
+    expect(labels(html)).toEqual(['White', 'Meta Blue', 'Near-black'])
+    expect(disabledRows(html)).toEqual([false, false, false])
   })
 })

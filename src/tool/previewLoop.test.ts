@@ -8,7 +8,7 @@ import { neighbourScenes } from './previewLoop'
 const scene: Scene = { recipe: 'sunset.merged', seed: 1, colors: [], params: {}, lens: {}, output: {} }
 
 describe('the mixes the preview solves ahead of time', () => {
-  it('keep light mode’s ground and never bring White back while its row is hidden', () => {
+  it('keep light mode’s ground and never bring White back while its row is disabled', () => {
     const primary = getPack('primary')
     const light = withColorMix(scene, primary, lightMix(primary, defaultMix(primary)), 1)
     const ahead = neighbourScenes(light)

@@ -391,7 +391,7 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
                   mix={mix}
                   onChange={(next) => setValue(MIX_DIAL_KEY, mixPanelValue(next))}
                   onDragging={pictureMix.setDragging}
-                  hidden={light ? lightGroundIndex(getPack(pack)) : undefined}
+                  disabled={light ? lightGroundIndex(getPack(pack)) : undefined}
                 />
               ),
               replace: true,
