@@ -26,10 +26,26 @@
   cursor: grabbing;
 }
 
+/* The image, and the timeline under it. */
+.tool-stage-column {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
 .tool-frame {
   position: relative;
   flex: none;
   background: #000;
+}
+
+/* Above the path, which may reach past the image's edges. */
+.tool-below {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  cursor: default;
 }
 
 /* After a format change the box takes its new shape a frame before the image in the new shape is drawn. */
@@ -203,6 +219,63 @@
    first row as under its last. */
 .tool-card > :first-child:not(.tool-tiles) {
   margin-top: var(--card-bottom);
+}
+
+/* Export video's row while it runs (owner, 2026-11-25): a bar drawn like DialKit's sliders, with Cancel beside it. */
+.tool-progress-row {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  height: var(--dial-row-height);
+}
+
+.tool-progress {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--dial-radius);
+  background: var(--dial-surface);
+}
+
+.tool-progress-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--dial-surface-active);
+  transition: width 0.2s linear;
+}
+
+.tool-progress-label,
+.tool-progress-value {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--dial-text-label);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.tool-progress-label {
+  left: 10px;
+}
+
+.tool-progress-value {
+  right: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tool-panel .tool-progress-row > .dialkit-button {
+  flex: none;
+  padding: 0 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tool-progress-fill {
+    transition: none;
+  }
 }
 
 .tool-tiles {
@@ -698,20 +771,22 @@
 }
 
 /*
- * The toast after Share (owner, 2026-11-17), just above the bottom of the preview. It sits in a box with no height
- * between the preview and the history, so it takes no room from either. It is drawn outside DialKit's root, so
- * DialKit's dropdown look is written out, as for the info tip.
+ * The toast after Share (owner, 2026-11-17), just above the bottom of the image, since the timeline takes the place
+ * under it (2026-11-30). It sits in a box with no height at the top of the timeline, so it takes no room. It is drawn
+ * outside DialKit's root, so DialKit's dropdown look is written out, as for the info tip.
  */
 .tool-toast {
-  position: relative;
-  z-index: 1;
-  flex: none;
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
   height: 0;
 }
 
+/* 12px above the image's bottom edge, which is the preview's 10px gap above the timeline. */
 .tool-toast-text {
   position: absolute;
-  bottom: 12px;
+  bottom: 22px;
   left: 50%;
   padding: 7px 12px;
   border: 1px solid rgba(255, 255, 255, 0.1);

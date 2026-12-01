@@ -35,7 +35,7 @@ export function controlNameParts(controls: NamedControls): string[] {
   return parts
 }
 
-function download(blob: Blob, fileName: string): void {
+export function download(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url

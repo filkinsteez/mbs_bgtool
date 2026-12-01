@@ -268,15 +268,17 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
     pack" (the pack strips, the color sliders and, for Primary and
     Atmospheric since 2026-11-25, the Light mode toggle), "2. Pick
     a mood" (the moods, then three picture options in Contour and Sunrise
-    since 2026-11-24, then Shuffle), "3. Apply a filter" (None, Grain,
-    Pixel and the filter's Strength), "4. Export" (Format and the Export
-    button, and since 2026-11-17 Share under it). Each step's title folds
+    since 2026-11-24, then Shuffle; Play sat under it from 2026-11-25
+    until the timeline under the image took its place on 2026-11-30),
+    "3. Apply a filter" (None, Grain, Pixel and the filter's Strength),
+    "4. Export" (Format and the Export button, since 2026-11-25 Export
+    video under it, and since 2026-11-17 Share last). Each step's title folds
     the step open and shut, with a chevron at its right; every step is
     open when the page loads (owner, 2026-11-17 2:43 PM: "can we make the
     numbered sections expandable/collapsable/?"). The step titles are
     14px (owner, 2026-11-18: "make the numbered list text slightly
-    larger"). Step 4 is one card like the other steps, with Format, Export
-    and Share inside it as rows of the same height as Shuffle and the color
+    larger"). Step 4 is one card like the other steps, with Format, Export,
+    Export video and Share inside it as rows of the same height as Shuffle and the color
     sliders, inset and spaced like them (owner, 2026-11-18 2:23 PM: "these
     dont seem like they are one unit and the height o fthe dropdown is
     larger. make consistent with the rest of the components"). It replaces
@@ -408,6 +410,76 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
   found boxy and blurred next to the seed layouts ("this looks very
   rectangular, and the shapes all look blurry compared to what we had").
   Keep Shuffle until the owner asks to remove it.
+- Motion: a timeline and a path (owner, 2026-11-30: "for motion i think
+  we need a timeline and path", and "we can keep the path that was drawn
+  for the bg"). They replace the Play row under Shuffle that the owner
+  chose on 2026-11-25 with Export video, after watching clips of the line
+  growing (`scripts/light/motion.mjs` and `prototypes/motion/README.md`
+  on branch agent/motion-clips; "in the tool how do i play with
+  motion?"). The path is the line drawn on the background, the drag line
+  that sets the light. While none is drawn it is the mood's default line,
+  from the seed's own light along the seed's own way (Sunrise up its sky
+  past the far corner, Contour along its edge toward the side with more
+  of the frame, Rush along its own run). The timeline and Export video
+  both grow the light's line along the path from 5% of it to the whole
+  path in 4 s, eased in and out (cubic-bezier 0.42, 0, 0.58, 1), then
+  hold the whole path for 1 s: 5 s in all. The line keeps the path's
+  start and exact direction, not rounded to the 0.001 steps. A pre-pass
+  draws the light at 49 lengths, 160 px wide and without the color stage,
+  and times the line so the picture changes along the ease: in Sunrise
+  the line grows fast at first, since the picture changes only once its
+  end is past about 0.6 of the frame from the light (`src/tool/motion.ts`,
+  `src/tool/motionPace.ts`, `src/tool/motionTimeline.ts`).
+  - The timeline is a bar directly under the image, as wide as it and
+    320 px at least, above the history (`src/tool/Timeline.tsx`): a play
+    and pause button, a track drawn like DialKit's sliders whose playhead
+    can be pressed or dragged, and the time ("1.2 s / 5.0 s"). The
+    playhead starts at the end, which is the picture as drawn. Play at
+    the end starts from 0 s, Pause keeps the time and Play goes on from
+    it, and playing stops at the end. Dragging the playhead shows that
+    moment, in the preview's fast frames while it moves and a settled
+    frame after the release. The arrow keys move it 0.1 s (1 s with
+    Shift), Home and End go to the start and the end, and Space plays
+    and pauses. Using the timeline hides the drag hint.
+  - While the playhead plays, is dragged or stands before the end, the
+    preview draws the path as it draws a dragged line, a dot at its
+    start and an arrowhead at its end, with a ring where the light's line
+    ends at that moment. At the end the path hides.
+  - A new drag on the preview sets a new path and puts the playhead at
+    the end. Any other change to what the link holds (the pack, the mix,
+    the seed or Shuffle, a mood option, the filter, the format, a step
+    through the history) also puts it at the end, and the path stays
+    where the tool keeps the line: a new mood still clears a dragged
+    line, as before, so the path is then that mood's default line. The
+    image export and Export video pause the playhead where it is.
+  - Using the timeline with no line drawn keeps the default line as the
+    line, as if it had been dragged, so the end of the timeline is the
+    picture that Export, Export video and Share give. The link has no new
+    parameter, and the playhead isn't saved.
+  - The pre-pass for a path runs when the timeline is first used, when
+    the pointer or the focus comes to the timeline, and half a second
+    after the preview settles, so it is mostly done before the first use
+    (about 0.3 to 0.8 s, and at once for a path the tool has had). Until
+    it is, Play holds at 0 s and a dragged playhead moves the line evenly
+    along the ease.
+  - The Share toast sits just above the image's bottom edge since
+    2026-11-30, as the timeline takes the place under the image.
+  - Export video is a row under Export. It renders the timeline's motion
+    along the path offscreen, 30 fps: 4 s of growth, then 1 s of the full
+    line, 150 frames, each frame the timeline's moment at its time, at 2x
+    like the image export, in the export's shape with its long side at
+    1920 px. 4K would take about three times as long, and
+    H.264 can't hold 1:1 or 4:5 at 4K below level 6. It encodes H.264
+    with the browser's VideoEncoder, at constant quality (quantizer 10)
+    where the encoder takes it, writes an MP4 with mediabunny (MPL-2.0),
+    and downloads it under the image export's name with .mp4. While it
+    runs the row is a bar reading "Exporting…" and the percent, with
+    Cancel beside it; a failure reads "Couldn't export video" for 3
+    seconds. On an M4 Pro a 1080p clip takes 7 to 14 s and is 2 to 5 MB
+    (10 MB with Grain). Long dark gradients show faint steps once their
+    contrast is raised, since 8-bit H.264 smooths away their dither.
+  - `scripts/light/motion-check.mjs` drives the timeline and Export video
+    in Chrome and checks them.
 - Brief: `docs/light/BRIEF.md`. Roadmap: `docs/light/ROADMAP.md`.
 
 ## This is a RASTER tool (owner directive)

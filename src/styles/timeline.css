@@ -1,0 +1,107 @@
+/*
+ * The timeline under the preview (owner, 2026-11-30): play and pause, the track with its playhead, and the time. The
+ * track is drawn like DialKit's sliders, in its dark theme values as the history uses them, since DialKit's variables
+ * only exist inside the panel.
+ */
+.tool-timeline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.tool-timeline-play {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.95);
+  cursor: pointer;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  transition: background 0.15s;
+}
+
+.tool-timeline-play:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.tool-timeline-play:active {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.tool-timeline-play svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+
+.tool-timeline-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+  touch-action: none;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+}
+
+.tool-timeline-play:focus-visible,
+.tool-timeline-track:focus-visible {
+  outline-color: rgba(255, 255, 255, 0.95);
+}
+
+.tool-timeline-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 6px 0 0 6px;
+  background: rgba(255, 255, 255, 0.11);
+  pointer-events: none;
+  transition: background 0.15s;
+}
+
+.tool-timeline-track:hover .tool-timeline-fill {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.tool-timeline-playhead {
+  position: absolute;
+  top: 50%;
+  width: 3px;
+  height: 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.95);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.tool-timeline-time {
+  flex: none;
+  min-width: 84px;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tool-timeline-play,
+  .tool-timeline-fill {
+    transition: none;
+  }
+}
