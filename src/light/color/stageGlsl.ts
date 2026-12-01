@@ -1,6 +1,7 @@
 import { MEET_GLSL } from '../engine/meet'
 import { DARK_FADE_FROM, GROUND_MIX_POWER, STEEP } from './stageLight'
 import { DIM_TURN, PAIR_GAP, PAIR_PRESENT, PAIR_THIN, PAIR_WIDTH } from './stageSolve'
+import { NO_WHITE_GLSL } from './stageNoWhite'
 
 /**
  * How much lighter than its grid cell a pixel is (a thin bright line in a dim cell) where a dark color starts and
@@ -143,6 +144,7 @@ vec2 mixHueSat(vec3 c) {
 float mixTurn(float a, float b) {
   return mod(b - a + ${(3 * Math.PI).toFixed(8)}, ${(2 * Math.PI).toFixed(8)}) - ${Math.PI.toFixed(8)};
 }
+${NO_WHITE_GLSL}
 
 // How much colors i and j count as far apart at this pixel: a far pair (uMixFar) all; a pair of neighbours in the hue
 // order only where their colors at this light have turned far apart (NEIGHBOUR_TURNED).
@@ -236,6 +238,11 @@ vec3 colorStage(vec2 uv, vec3 radiance) {
   float yE = y * uExposureScale;
   vec4 fa = sampleSmooth4(uMixFieldsA, uv);
   vec4 fb = sampleSmooth4(uMixFieldsB, uv);
+  // With no white or light color on, the brightest light stays a light shade of the colors (stageNoWhite.ts).
+  if (uMixNoWhite.x > 0.0) {
+    yE = noWhiteLight(yE, noWhiteWhiteShare(fa, fb));
+    y = yE / uExposureScale;
+  }
   // On a meeting line of two far hues, every color's share meets softly (meetColors5): in light enough for a white
   // middle to read as white (meetBridgeLit) through white, and the light rises (meetBridgeLight); in dim light, where a
   // lifted middle would still read grey, each color dims toward its own dark shade and they meet near black

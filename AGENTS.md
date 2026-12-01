@@ -17,6 +17,9 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
   darker than both sides; every edge is soft; bright light goes smoothly
   to white. One exception, light mode (below): there the ground is White
   or Ice, and the colors fade into it through their own paler shades.
+  A second exception, pictures with no white or light color on (below):
+  there the brightest light stays a light shade of the colors that are
+  on.
 - Light mode (owner, 2026-11-25: "Yes: version A behind a 'Light mode'
   toggle in the Colors card (Primary and Atmospheric only), White/Ice
   hidden and counted as no color, with the three fixes first"). It
@@ -56,6 +59,33 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
   - The share solve counts each color as the light-mode picture shows
     it, with White and Ice as no color. `color-shares.mjs --light` and
     `slider-sweep.mjs --light` check light mode.
+- Pictures with no white or light color on (owner, 2026-11-30, picking
+  "light blue instead of white" from three options). It answers the
+  stakeholders on 2026-11-23 ("white is off, but you still see white, so
+  it feels kind of broken"; with Plum turned up, "it's like we're seeing
+  3 instead of 2") and the owner on 2026-11-24 ("right now you can get
+  two of similar color blue + dark blue but there is white in the
+  middle, so we might need to revisit our logic for mixing two colors").
+  - With White, Ice and the light colors (Cyan, Yellow, Lime) off, the
+    bright half of the light moves down the way a lower exposure would:
+    most at the very top, none in the darks. The light keeps its whole
+    rise and fall, and its brightest point is a light shade of the
+    lightest color that is on (a light Meta Blue), not white. A grey
+    pair (Slate and Near-black) keeps a light grey shine. Thin lines
+    brighter than the rest level off just over that light shade. A dark
+    color's pale shades keep some of its color, so Primary's Near-black
+    goes a light slate blue, not grey (`src/light/color/stageNoWhite.ts`).
+  - It fades in evenly per slider step as White, Ice and the light
+    colors go down: over their last 20% in Primary and Bold, and over
+    the last 10% of Lime or Ice in Elemental and Atmospheric, whose
+    default mixes hold 10%. The default mixes draw as before, and so
+    does light mode, whose White or Ice ground counts as White on.
+  - The owner turned down a version that capped the brightest light
+    ("but the blending of colors there looks disgusting", "it looks way
+    too uniform", "and the transition falls off way too fast"). He did
+    not pick the options with a wider blend between the colors or with
+    the dark color kept darker. The prototype is in
+    `prototypes/two-color-fix/`, and the options are in its git history.
 - Boundaries between colors are organic. They curve, drift and change
   softness along their length, and neighbouring boundaries are not
   parallel. No straight, ruler-like or evenly spaced boundaries.
