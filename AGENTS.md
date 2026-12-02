@@ -86,6 +86,14 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
     not pick the options with a wider blend between the colors or with
     the dark color kept darker. The prototype is in
     `prototypes/two-color-fix/`, and the options are in its git history.
+  - With a light color on, pictures keep their white or cream. On
+    2026-12-02 the owner said no to a version in which any picture with
+    exactly two colors kept its brightest part a light shade of them
+    (Yellow with Orange-red a light apricot, not cream; Cyan with Meta
+    Blue a light aqua, not near-white), after seeing it next to the
+    picture he had sent on 2026-12-01 with Yellow 15% and Orange-red 85%
+    ("im still seeing white inbetween colors"). It is on branch
+    agent/two-color-light (d4b555cb). Don't bring it back unless he asks.
 - Boundaries between colors are organic. They curve, drift and change
   softness along their length, and neighbouring boundaries are not
   parallel. No straight, ruler-like or evenly spaced boundaries.
