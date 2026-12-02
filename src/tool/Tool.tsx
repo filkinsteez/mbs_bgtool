@@ -34,7 +34,7 @@ import { fullPanelMix, groundShareOf, rememberGround } from './lightToggle'
 import { MixControl } from './MixControl'
 import { VideoExportRow } from './MotionControls'
 import { FormatPicker } from './FormatPicker'
-import { motionLine } from './motion'
+import { motionLine, SHOW_MOTION } from './motion'
 import { timelineKey } from './motionTimeline'
 import { CHOICE_PATH, shownChoice, type MoodChoice } from './moodChoices'
 import { ChoicePicker, FilterPicker, MoodPicker, PackPicker } from './panelPickers'
@@ -414,17 +414,20 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
           onReset={resetLight}
           onSettle={(settledScene, thumb) => {
             history.onSettle(settledScene, thumb)
-            timeline.settled()
+            if (SHOW_MOTION) timeline.settled()
           }}
           path={timeline.line ? path : null}
           pathEnd={timeline.line?.to ?? null}
           below={
-            <>
-              {timelineBar}
-              {toastBox}
-            </>
+            SHOW_MOTION ? (
+              <>
+                {timelineBar}
+                {toastBox}
+              </>
+            ) : undefined
           }
         />
+        {!SHOW_MOTION && toastBox}
         <HistoryStrip history={history.history} onRestore={history.restore} onRemove={history.remove} />
       </div>
       <aside
@@ -506,7 +509,7 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
               paths: EXPORT_PATHS,
               node: (
                 <>
-                  {videoRow}
+                  {SHOW_MOTION && videoRow}
                   {shareButton}
                 </>
               ),

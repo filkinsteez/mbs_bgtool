@@ -271,14 +271,15 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
     since 2026-11-24, then Shuffle; Play sat under it from 2026-11-25
     until the timeline under the image took its place on 2026-11-30),
     "3. Apply a filter" (None, Grain, Pixel and the filter's Strength),
-    "4. Export" (Format and the Export button, since 2026-11-25 Export
-    video under it, and since 2026-11-17 Share last). Each step's title folds
+    "4. Export" (Format and the Export button, Export video under it
+    from 2026-11-25 until motion was hidden on 2026-12-01, and since
+    2026-11-17 Share last). Each step's title folds
     the step open and shut, with a chevron at its right; every step is
     open when the page loads (owner, 2026-11-17 2:43 PM: "can we make the
     numbered sections expandable/collapsable/?"). The step titles are
     14px (owner, 2026-11-18: "make the numbered list text slightly
     larger"). Step 4 is one card like the other steps, with Format, Export,
-    Export video and Share inside it as rows of the same height as Shuffle and the color
+    Export video while motion shows, and Share inside it as rows of the same height as Shuffle and the color
     sliders, inset and spaced like them (owner, 2026-11-18 2:23 PM: "these
     dont seem like they are one unit and the height o fthe dropdown is
     larger. make consistent with the rest of the components"). It replaces
@@ -430,6 +431,13 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
   the line grows fast at first, since the picture changes only once its
   end is past about 0.6 of the frame from the light (`src/tool/motion.ts`,
   `src/tool/motionPace.ts`, `src/tool/motionTimeline.ts`).
+  - Motion is hidden since 2026-12-01 (owner, 3:53 PM: "lets hid the
+    motion for now"): the timeline, the path it draws and Export video
+    don't show, the pre-pass doesn't run, and the Share toast is back
+    between the preview and the history. The code stays, and
+    `SHOW_MOTION` in `src/tool/motion.ts` turns it all back on. Don't
+    show motion again unless the owner asks. The points below describe
+    motion as it is when shown.
   - The timeline is a bar directly under the image, as wide as it and
     320 px at least, above the history (`src/tool/Timeline.tsx`): a play
     and pause button, a track drawn like DialKit's sliders whose playhead
@@ -479,7 +487,7 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
     (10 MB with Grain). Long dark gradients show faint steps once their
     contrast is raised, since 8-bit H.264 smooths away their dither.
   - `scripts/light/motion-check.mjs` drives the timeline and Export video
-    in Chrome and checks them.
+    in Chrome and checks them; it needs `SHOW_MOTION` on.
 - Brief: `docs/light/BRIEF.md`. Roadmap: `docs/light/ROADMAP.md`.
 
 ## This is a RASTER tool (owner directive)
