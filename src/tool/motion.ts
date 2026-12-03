@@ -3,8 +3,8 @@ import { COLOR_DESIGN_PACK } from '@/light/color/stage'
 import { mergedLayout } from '@/light/recipes/sunset/merged'
 import { buildScene, clampDrag, FIXED_CONTROLS, lightPlace, MIN_DRAG_LENGTH, POINT_REACH, type LightDrag, type LightPoint } from './controls'
 
-/** Whether the tool shows motion: the timeline under the image, the path it draws and Export video. Off for now. */
-export const SHOW_MOTION = false
+/** Whether the tool shows motion: the timeline under the image, the path it draws and Export video. */
+export const SHOW_MOTION = true
 
 /**
  * The timeline and Export video (owner, 2026-11-25 and 2026-11-30): the light's line grows along the path, the dragged
