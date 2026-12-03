@@ -42,7 +42,8 @@ import { Preview } from './Preview'
 import { copyText, LINK_COPIED, LINK_NOT_COPIED, shareLink } from './share'
 import { SizeFields } from './SizeFields'
 import { customMix, frameSize, isMoodId, parseQuery, randomSeed, sceneLook, toQuery, type FormatChoice, type SearchParams, type ToolState } from './state'
-import { Timeline } from './Timeline'
+import { Timeline, timelineHeight } from './Timeline'
+import { DEFAULT_TIMELINE_LAYOUT, linkedTimelineLayout, withTimelineLayout } from './timelineLayout'
 import { toolScene, type ScenePicks } from './toolScene'
 import { ToolPanel } from './ToolPanel'
 import { useTimeline, useVideoExport } from './useMotion'
@@ -104,6 +105,8 @@ const PANEL_INFO = '.tool-info'
 
 export function Tool({ searchParams }: { searchParams: SearchParams }) {
   const [start] = useState(() => parseQuery(searchParams))
+  const [linkedLayout] = useState(() => linkedTimelineLayout(searchParams))
+  const timelineLayout = linkedLayout ?? DEFAULT_TIMELINE_LAYOUT
   const panelMood = useSyncExternalStore(subscribePanel, readPanelMood, readNoMood)
   const mood = isMoodId(panelMood) ? panelMood : start.mood
   const panelFilter = useSyncExternalStore(subscribePanel, readPanelFilter, readNoMood)
@@ -178,11 +181,12 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
   )
   usePanelAccess(panelRef, access)
 
+  const address = withTimelineLayout(query, linkedLayout)
   // The URL changes when a drag ends, not while it runs.
   useEffect(() => {
     if (dragging) return
     const write = () => {
-      if (window.location.search !== `?${query}`) window.history.replaceState(null, '', `?${query}`)
+      if (window.location.search !== `?${address}`) window.history.replaceState(null, '', `?${address}`)
     }
     if (dragEndedRef.current) {
       dragEndedRef.current = false
@@ -191,7 +195,7 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
     }
     const timer = setTimeout(write, URL_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [query, dragging])
+  }, [address, dragging])
 
   function placeDrag(next: LightDrag | undefined) {
     dragRef.current = next
@@ -340,7 +344,7 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
    * the tool updates a moment after a change. A toast then says whether it copied, for about 2 seconds.
    */
   async function share() {
-    const copied = await copyText(shareLink(window.location, toQuery(state)))
+    const copied = await copyText(shareLink(window.location, withTimelineLayout(toQuery(state), linkedLayout)))
     clearTimeout(toastTimerRef.current)
     setToast((last) => ({ text: copied ? LINK_COPIED : LINK_NOT_COPIED, id: (last?.id ?? 0) + 1, shown: true }))
     toastTimerRef.current = setTimeout(() => {
@@ -373,6 +377,7 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
   /** Using the timeline hides the drag hint, as using a control in the panel does. */
   const timelineBar = (
     <Timeline
+      layout={timelineLayout}
       time={timeline.time}
       playing={timeline.playing}
       onToggle={() => {
@@ -419,12 +424,17 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
           path={timeline.line ? path : null}
           pathEnd={timeline.line?.to ?? null}
           below={
-            SHOW_MOTION ? (
-              <>
-                {timelineBar}
-                {toastBox}
-              </>
-            ) : undefined
+            SHOW_MOTION
+              ? {
+                  content: (
+                    <>
+                      {timelineBar}
+                      {toastBox}
+                    </>
+                  ),
+                  height: timelineHeight(timelineLayout),
+                }
+              : undefined
           }
         />
         {!SHOW_MOTION && toastBox}

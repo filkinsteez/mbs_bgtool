@@ -1,15 +1,40 @@
 /*
- * The timeline under the preview (owner, 2026-11-30): play and pause, the track with its playhead, and the time. The
- * track is drawn like DialKit's sliders, in its dark theme values as the history uses them, since DialKit's variables
- * only exist inside the panel.
+ * The timeline under the preview (owner, 2026-11-30): play and pause, the time beside it, and the track with its
+ * playhead, across the stage within its padding. The track is drawn like DialKit's sliders, in its dark theme values as
+ * the history uses them, since DialKit's variables only exist inside the panel. Layout A is one row: Play, the time,
+ * then the track. Layout B is the track alone, with Play and the time under it (timelineLayout.ts).
  */
 .tool-timeline {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   height: 100%;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* The row gap is Timeline.tsx's ROW_GAP, which the preview leaves room for under the image. */
+.tool-timeline[data-layout='b'] {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: 1fr 1fr;
+  grid-template-areas:
+    'track track'
+    'play time';
+  gap: 6px 10px;
+}
+
+.tool-timeline[data-layout='b'] .tool-timeline-play {
+  grid-area: play;
+}
+
+.tool-timeline[data-layout='b'] .tool-timeline-track {
+  grid-area: track;
+}
+
+.tool-timeline[data-layout='b'] .tool-timeline-time {
+  grid-area: time;
+  justify-self: start;
 }
 
 .tool-timeline-play {
@@ -87,15 +112,16 @@
   pointer-events: none;
 }
 
+/* Every time, "0.0 s / 5.0 s" to "5.0 s / 5.0 s", is 70.2px wide in the tool's font; the least width keeps layout A's
+   track from moving as the time changes in a font without even digits. */
 .tool-timeline-time {
   flex: none;
-  min-width: 84px;
+  min-width: 72px;
   color: rgba(255, 255, 255, 0.7);
   font-size: 13px;
   font-weight: 500;
   line-height: 16px;
   font-variant-numeric: tabular-nums;
-  text-align: right;
   white-space: nowrap;
 }
 
