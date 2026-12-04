@@ -12,6 +12,14 @@ npm run lint    # eslint
 
 `/lab` is a development-only page that shows each reference image next to its render, with the preset's parameters.
 
+## MCP server
+
+The app serves an MCP server at `/api/mcp`. Its tools make links to the tool with the settings you ask for; open a link and press Export to download the image. In Cursor, add it to `~/.cursor/mcp.json` with the tool's address (`http://localhost:3000` with `npm run dev`):
+
+```json
+{ "mcpServers": { "mbs-backgrounds": { "url": "https://<the tool's address>/api/mcp" } } }
+```
+
 ## Where things are
 
 - `src/light/`: the light engine (color math and packs, WebGL2 renderer and passes, recipes, presets)

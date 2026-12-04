@@ -498,6 +498,31 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
     in Chrome and checks them; it needs `SHOW_MOTION` on.
 - Brief: `docs/light/BRIEF.md`. Roadmap: `docs/light/ROADMAP.md`.
 
+## MCP server (owner, 2026-12-03)
+
+- The owner asked "how do we make an mcp for this?" and picked the
+  hosted version that returns share links, for teammates without the
+  repo. `/api/mcp` (`src/app/api/mcp/route.ts`, `src/mcp/`) serves MCP
+  over Streamable HTTP with `mcp-handler`, in production too, unlike the
+  other API routes.
+- Its tools return links, not images: Vercel's functions have no GPU and
+  the engine is WebGL, so the browser draws the picture and Export
+  downloads it. `list_background_options` lists the moods and their
+  options, the packs with their hexes and default mixes, the formats and
+  the filters. `make_background_link` takes the panel's settings, or a
+  link to change, and `read_background_link` lists what a link shows.
+- `makeLink` sets the state the way the panel does: mixes on 5% steps,
+  at most 90% per color and at least two colors on, a new pack keeps
+  Meta Blue's share (`mixForPack`), a new mood drops the line, and light
+  mode sets White or Ice to 0%. Leaving out seed and option gives a
+  random seed, like Shuffle. The link is the query `toQuery` writes, as
+  Share does, on the host the request came to, and the reply lists
+  anything it changed from the request.
+- Production (mbs-bgtool.vercel.app) deploys from the `awe` branch.
+  Pushes to `staging` make preview deployments behind the Vercel login,
+  which MCP clients can't get through (GitHub's deployment records,
+  2026-12-03).
+
 ## This is a RASTER tool (owner directive)
 
 - This is a raster graphics background creator. There is no need for
