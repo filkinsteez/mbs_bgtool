@@ -446,17 +446,29 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
     `SHOW_MOTION` in `src/tool/motion.ts` turns it all back on. Don't
     show motion again unless the owner asks. The points below describe
     motion as it is when shown.
-  - The timeline is a bar directly under the image, as wide as it and
-    320 px at least, above the history (`src/tool/Timeline.tsx`): a play
-    and pause button, a track drawn like DialKit's sliders whose playhead
-    can be pressed or dragged, and the time ("1.2 s / 5.0 s"). The
-    playhead starts at the end, which is the picture as drawn. Play at
-    the end starts from 0 s, Pause keeps the time and Play goes on from
-    it, and playing stops at the end. Dragging the playhead shows that
-    moment, in the preview's fast frames while it moves and a settled
-    frame after the release. The arrow keys move it 0.1 s (1 s with
-    Shift), Home and End go to the start and the end, and Space plays
-    and pauses. Using the timeline hides the drag hint.
+  - The timeline is one row directly under the image, above the history,
+    across the preview's width within the stage's 32 px margin, whatever
+    the image's shape (`src/tool/Timeline.tsx`, `src/styles/timeline.css`;
+    owner, 2026-12-03 4:38 PM: "it bothers me the timeline doesnt expand
+    the window width. feels kinda clunky to have the duration and play
+    button flanking"). At its left the play button and the time ("1.2 s /
+    5.0 s") are one control: one rounded box with the track's background,
+    radius and 28 px height, with the play or pause icon and the time
+    inside it about 9 px apart, and a press anywhere on it plays or
+    pauses (owner, about 4:55 PM: "single row but make the play and
+    timecode feel more like one component. right now it looks like its
+    too separate"). The time has even digits and a fixed width, so the box
+    keeps its width while the time changes. The track, drawn like
+    DialKit's sliders, fills the rest of the row, and its playhead can be
+    pressed or dragged. A second layout, the track on a row of its own
+    above the play button and the time, was shown the same day; the owner
+    picked the single row. The playhead starts at the end, which is the
+    picture as drawn. Play at the end starts from 0 s, Pause keeps the
+    time and Play goes on from it, and playing stops at the end. Dragging
+    the playhead shows that moment, in the preview's fast frames while it
+    moves and a settled frame after the release. The arrow keys move it
+    0.1 s (1 s with Shift), Home and End go to the start and the end, and
+    Space plays and pauses. Using the timeline hides the drag hint.
   - While the playhead plays, is dragged or stands before the end, the
     preview draws the path as it draws a dragged line, a dot at its
     start and an arrowhead at its end, with a ring where the light's line

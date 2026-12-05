@@ -1,7 +1,6 @@
 import '@/styles/timeline.css'
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react'
 import { clampTime, secondsLabel, stepTime, TIME_BIG_STEP, TIME_STEP, timeAtPoint, timeLabel, TIMELINE_SECONDS } from './motionTimeline'
-import type { TimelineLayout } from './timelineLayout'
 import type { ScrubPhase } from './useMotion'
 
 export const PLAY_LABEL = 'Play'
@@ -10,17 +9,8 @@ const TIMELINE_NAME = 'Timeline'
 const TRACK_NAME = 'Time'
 /** The playhead's reach stops this far inside the track's ends, so it stays whole at 0 s and at the end. */
 const TRACK_INSET = 6
-/** A row's height, and the space between the track and the row under it in layout B (timeline.css's row gap). */
-const ROW_HEIGHT = 28
-const ROW_GAP = 6
-
-/** The timeline's height: one row in layout A, the track over Play and the time in layout B. */
-export function timelineHeight(layout: TimelineLayout): number {
-  return layout === 'b' ? 2 * ROW_HEIGHT + ROW_GAP : ROW_HEIGHT
-}
 
 interface TimelineProps {
-  layout: TimelineLayout
   time: number
   playing: boolean
   onToggle: () => void
@@ -31,12 +21,12 @@ interface TimelineProps {
 }
 
 /**
- * The timeline under the preview (owner, 2026-11-30): play and pause, the time beside it, and the track with its
- * playhead. Pressing the track puts the playhead there and dragging moves it, at most once per animation frame. The
- * arrow keys move it 0.1 s, or 1 s with Shift or Page Up and Page Down; Home and End go to the start and the end, and
- * Space plays or pauses.
+ * The timeline under the preview (owner, 2026-11-30 and 2026-12-03): one button that holds the play or pause icon and
+ * the time, and the track with its playhead. Pressing anywhere on the button plays or pauses. Pressing the track puts
+ * the playhead there and dragging moves it, at most once per animation frame. The arrow keys move it 0.1 s, or 1 s with
+ * Shift or Page Up and Page Down; Home and End go to the start and the end, and Space plays or pauses.
  */
-export function Timeline({ layout, time, playing, onToggle, onScrub, onSeek, onPrepare }: TimelineProps) {
+export function Timeline({ time, playing, onToggle, onScrub, onSeek, onPrepare }: TimelineProps) {
   const pressRef = useRef<number | null>(null)
   const pendingRef = useRef<number | null>(null)
   const frameRef = useRef(0)
@@ -117,7 +107,7 @@ export function Timeline({ layout, time, playing, onToggle, onScrub, onSeek, onP
   }
 
   return (
-    <div className="tool-timeline" data-layout={layout} role="group" aria-label={TIMELINE_NAME} onPointerEnter={onPrepare} onFocus={onPrepare}>
+    <div className="tool-timeline" role="group" aria-label={TIMELINE_NAME} onPointerEnter={onPrepare} onFocus={onPrepare}>
       <button type="button" className="tool-timeline-play" aria-label={playing ? PAUSE_LABEL : PLAY_LABEL} onClick={onToggle}>
         {playing ? (
           <svg viewBox="0 0 12 12" aria-hidden="true">
@@ -129,10 +119,10 @@ export function Timeline({ layout, time, playing, onToggle, onScrub, onSeek, onP
             <path d="M3.3 1.9c0-.6.6-.9 1.1-.6l6.2 3.9c.5.3.5 1 0 1.3l-6.2 3.9c-.5.3-1.1 0-1.1-.6z" />
           </svg>
         )}
+        <span className="tool-timeline-time" aria-hidden="true">
+          {timeLabel(time)}
+        </span>
       </button>
-      <span className="tool-timeline-time" aria-hidden="true">
-        {timeLabel(time)}
-      </span>
       <div
         className="tool-timeline-track"
         role="slider"

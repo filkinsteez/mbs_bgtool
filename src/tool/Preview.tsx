@@ -6,7 +6,8 @@ import { PreviewLoop } from './previewLoop'
 
 const MAX_LONG_SIDE = 2560
 const STAGE_PADDING = 32
-/** What goes under the image (the timeline): the space above it, and its least width where the stage has room. */
+/** What goes under the image (the timeline): its height, the space above it, and its least width where the stage has room. */
+const BELOW_HEIGHT = 28
 const BELOW_GAP = 10
 const BELOW_MIN_WIDTH = 320
 const MAX_RENDERER_ATTEMPTS = 5
@@ -134,11 +135,8 @@ export interface PreviewProps {
   path?: LightDrag | null
   /** Where the light's line ends now, marked on the path. */
   pathEnd?: LightPoint | null
-  /**
-   * Drawn under the image, across the stage within its padding, with no drag starting on it (the timeline), and its
-   * height, which the image leaves free.
-   */
-  below?: { content: ReactNode; height: number }
+  /** Drawn under the image, across the stage within its padding, with no drag starting on it (the timeline). */
+  below?: ReactNode
 }
 
 export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, onReset, onSettle, path = null, pathEnd = null, below }: PreviewProps) {
@@ -166,7 +164,7 @@ export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, o
   const showDragHint = hint && !cantDraw && shownBox !== null
   // Every frame is drawn with the aspect the export has, which a box in whole pixels only comes near.
   const formatAspect = frameAspect(exportSize.width, exportSize.height)
-  const target = stage ? fitBox(stage, exportSize, below ? BELOW_GAP + below.height : 0) : null
+  const target = stage ? fitBox(stage, exportSize, below ? BELOW_GAP + BELOW_HEIGHT : 0) : null
   const boxWidth = target?.width ?? 0
   const boxHeight = target?.height ?? 0
   // The frame keeps the size of the image it shows until the image for the new size is drawn, so a new format or a
@@ -344,7 +342,7 @@ export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, o
   const frameStyle: CSSProperties = box ? { width: box.width, height: box.height } : { visibility: 'hidden' }
   const belowStyle: CSSProperties = {
     width: stage ? belowWidth(stage.width) : BELOW_MIN_WIDTH,
-    height: below?.height,
+    height: BELOW_HEIGHT,
     marginTop: BELOW_GAP,
     visibility: box ? undefined : 'hidden',
   }
@@ -408,7 +406,7 @@ export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, o
         </div>
         {below && (
           <div ref={belowRef} className="tool-below" style={belowStyle}>
-            {below.content}
+            {below}
           </div>
         )}
       </div>

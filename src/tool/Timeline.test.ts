@@ -3,45 +3,31 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { Scene } from '@/light'
 import { belowWidth, Preview } from './Preview'
-import { PAUSE_LABEL, PLAY_LABEL, Timeline, timelineHeight } from './Timeline'
-import type { TimelineLayout } from './timelineLayout'
+import { PAUSE_LABEL, PLAY_LABEL, Timeline } from './Timeline'
 
 const noop = () => {}
-const LAYOUTS: readonly TimelineLayout[] = ['a', 'b']
-const timeline = (time: number, playing: boolean, layout: TimelineLayout = 'a') =>
-  renderToStaticMarkup(createElement(Timeline, { layout, time, playing, onToggle: noop, onScrub: noop, onSeek: noop, onPrepare: noop }))
+const timeline = (time: number, playing: boolean) =>
+  renderToStaticMarkup(createElement(Timeline, { time, playing, onToggle: noop, onScrub: noop, onSeek: noop, onPrepare: noop }))
 
 describe('the timeline bar', () => {
   it('has Play, the track with its playhead, and the time, with no other words', () => {
-    for (const layout of LAYOUTS) {
-      const html = timeline(5, false, layout)
-      expect(html).toContain(`aria-label="${PLAY_LABEL}"`)
-      expect(html).toContain('role="slider"')
-      expect(html).toContain('aria-valuemin="0"')
-      expect(html).toContain('aria-valuemax="5"')
-      expect(html).toContain('aria-valuenow="5"')
-      expect(html).toContain('aria-valuetext="5.0 s"')
-      expect(html).toContain('>5.0 s / 5.0 s<')
-      expect(html.replace(/<[^>]+>/g, ' ').trim().split(/\s+/)).toEqual(['5.0', 's', '/', '5.0', 's'])
-    }
+    const html = timeline(5, false)
+    expect(html).toContain(`aria-label="${PLAY_LABEL}"`)
+    expect(html).toContain('role="slider"')
+    expect(html).toContain('aria-valuemin="0"')
+    expect(html).toContain('aria-valuemax="5"')
+    expect(html).toContain('aria-valuenow="5"')
+    expect(html).toContain('aria-valuetext="5.0 s"')
+    expect(html).toContain('>5.0 s / 5.0 s<')
+    expect(html.replace(/<[^>]+>/g, ' ').trim().split(/\s+/)).toEqual(['5.0', 's', '/', '5.0', 's'])
   })
 
-  it('puts the time right after Play, and the track after them, in both layouts', () => {
-    for (const layout of LAYOUTS) {
-      const html = timeline(2, false, layout)
-      expect(html).toContain(`data-layout="${layout}"`)
-      const play = html.indexOf('class="tool-timeline-play"')
-      const time = html.indexOf('class="tool-timeline-time"')
-      const track = html.indexOf('class="tool-timeline-track"')
-      expect(play).toBeGreaterThan(-1)
-      expect(time).toBeGreaterThan(play)
-      expect(track).toBeGreaterThan(time)
-    }
-  })
-
-  it('is one row high in layout A, and the track over Play and the time in layout B', () => {
-    expect(timelineHeight('a')).toBe(28)
-    expect(timelineHeight('b')).toBe(28 + 6 + 28)
+  it('holds the icon and the time in the play button, so a press anywhere on it plays or pauses, and the track after it', () => {
+    const html = timeline(2, false)
+    const button = html.match(/<button[^>]*class="tool-timeline-play"[^>]*>([\s\S]*?)<\/button>/)
+    expect(button).not.toBeNull()
+    expect(button?.[1]).toMatch(/^<svg[\s\S]*<\/svg><span class="tool-timeline-time" aria-hidden="true">2\.0 s \/ 5\.0 s<\/span>$/)
+    expect(html.indexOf('class="tool-timeline-track"')).toBeGreaterThan(html.indexOf('</button>'))
   })
 
   it('reads Pause while it plays', () => {
@@ -90,10 +76,9 @@ describe('the path on the preview', () => {
     expect(html).toContain('cx="50.000%" cy="40.000%"')
   })
 
-  it('puts what it is given under the image, at the height it is given', () => {
-    const html = preview({ below: { content: createElement('span', { id: 'under' }, 'under'), height: timelineHeight('b') } })
+  it('puts what it is given under the image', () => {
+    const html = preview({ below: createElement('span', { id: 'under' }, 'under') })
     expect(html).toMatch(/class="tool-frame"[\s\S]*class="tool-below"[\s\S]*id="under"/)
-    expect(html).toMatch(/class="tool-below" style="[^"]*height:62px/)
   })
 
   it('spans what goes under the image across the stage within its 32 px padding, whatever the image', () => {
