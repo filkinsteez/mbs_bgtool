@@ -11,7 +11,6 @@ import {
   TIME_BIG_STEP,
   TIME_STEP,
   timeAtPoint,
-  timeLabel,
   TIMELINE_SECONDS,
   timelineKey,
 } from './motionTimeline'
@@ -30,11 +29,11 @@ describe('the timeline', () => {
   })
 
   it('reads the time to a tenth of a second, rounded down, so it reads the end only at the end', () => {
-    expect(timeLabel(0)).toBe('0.0 s / 5.0 s')
-    expect(timeLabel(1.25)).toBe('1.2 s / 5.0 s')
-    expect(timeLabel(2.3)).toBe('2.3 s / 5.0 s')
-    expect(timeLabel(4.99)).toBe('4.9 s / 5.0 s')
-    expect(timeLabel(TIMELINE_SECONDS)).toBe('5.0 s / 5.0 s')
+    expect(secondsLabel(0)).toBe('0.0 s')
+    expect(secondsLabel(1.25)).toBe('1.2 s')
+    expect(secondsLabel(2.3)).toBe('2.3 s')
+    expect(secondsLabel(4.99)).toBe('4.9 s')
+    expect(secondsLabel(TIMELINE_SECONDS)).toBe('5.0 s')
     expect(secondsLabel(-1)).toBe('0.0 s')
     expect(secondsLabel(9)).toBe('5.0 s')
   })

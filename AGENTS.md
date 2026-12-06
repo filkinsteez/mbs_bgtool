@@ -451,19 +451,18 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
     the image's shape (`src/tool/Timeline.tsx`, `src/styles/timeline.css`;
     owner, 2026-12-03 4:38 PM: "it bothers me the timeline doesnt expand
     the window width. feels kinda clunky to have the duration and play
-    button flanking"). At its left the play button and the time ("1.2 s /
-    5.0 s") are one control: one rounded box with the track's background,
-    radius and 28 px height, with the play or pause icon and the time
-    inside it about 9 px apart, and a press anywhere on it plays or
-    pauses (owner, about 4:55 PM: "single row but make the play and
-    timecode feel more like one component. right now it looks like its
-    too separate"). The time has even digits and a fixed width, so the box
-    keeps its width while the time changes. The track, drawn like
-    DialKit's sliders, fills the rest of the row, and its playhead can be
-    pressed or dragged. A second layout, the track on a row of its own
-    above the play button and the time, was shown the same day; the owner
-    picked the single row. The playhead starts at the end, which is the
-    picture as drawn. Play at the end starts from 0 s, Pause keeps the
+    button flanking"). At its left is the play and pause button alone, a
+    28 px square with the track's background and radius, and the track,
+    drawn like DialKit's sliders, fills the rest of the row; its playhead
+    can be pressed or dragged. There is no time readout (owner,
+    2026-12-06 9:40 AM: "i think just play pause button"); the track gives
+    screen readers the time as its value ("1.2 s"). Before that, the play
+    button and the time ("1.2 s / 5.0 s") were one box (owner, 2026-12-03
+    about 4:55 PM: "single row but make the play and timecode feel more
+    like one component. right now it looks like its too separate"), and a
+    layout with the track on a row of its own above them was shown on
+    2026-12-03 and not picked. The playhead starts at the end, which is
+    the picture as drawn. Play at the end starts from 0 s, Pause keeps the
     time and Play goes on from it, and playing stops at the end. Dragging
     the playhead shows that moment, in the preview's fast frames while it
     moves and a settled frame after the release. The arrow keys move it

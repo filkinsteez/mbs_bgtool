@@ -30,9 +30,6 @@ export function secondsLabel(seconds: number): string {
   return `${(Math.floor(clampTime(seconds) * 10 + 1e-6) / 10).toFixed(1)} s`
 }
 
-/** The time beside the track: "1.2 s / 5.0 s". */
-export const timeLabel = (seconds: number) => `${secondsLabel(seconds)} / ${secondsLabel(TIMELINE_SECONDS)}`
-
 /** The time at a point on the track, given the track's left edge and width, all in CSS pixels. */
 export function timeAtPoint(x: number, left: number, width: number): number {
   return clampTime(((x - left) / Math.max(width, 1)) * TIMELINE_SECONDS)

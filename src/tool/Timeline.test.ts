@@ -10,7 +10,7 @@ const timeline = (time: number, playing: boolean) =>
   renderToStaticMarkup(createElement(Timeline, { time, playing, onToggle: noop, onScrub: noop, onSeek: noop, onPrepare: noop }))
 
 describe('the timeline bar', () => {
-  it('has Play, the track with its playhead, and the time, with no other words', () => {
+  it('has Play and the track with its playhead, with no words; the track gives screen readers the time', () => {
     const html = timeline(5, false)
     expect(html).toContain(`aria-label="${PLAY_LABEL}"`)
     expect(html).toContain('role="slider"')
@@ -18,15 +18,13 @@ describe('the timeline bar', () => {
     expect(html).toContain('aria-valuemax="5"')
     expect(html).toContain('aria-valuenow="5"')
     expect(html).toContain('aria-valuetext="5.0 s"')
-    expect(html).toContain('>5.0 s / 5.0 s<')
-    expect(html.replace(/<[^>]+>/g, ' ').trim().split(/\s+/)).toEqual(['5.0', 's', '/', '5.0', 's'])
+    expect(html.replace(/<[^>]+>/g, '').trim()).toBe('')
   })
 
-  it('holds the icon and the time in the play button, so a press anywhere on it plays or pauses, and the track after it', () => {
+  it('has only the icon in the play button, and the track after it', () => {
     const html = timeline(2, false)
     const button = html.match(/<button[^>]*class="tool-timeline-play"[^>]*>([\s\S]*?)<\/button>/)
-    expect(button).not.toBeNull()
-    expect(button?.[1]).toMatch(/^<svg[\s\S]*<\/svg><span class="tool-timeline-time" aria-hidden="true">2\.0 s \/ 5\.0 s<\/span>$/)
+    expect(button?.[1]).toMatch(/^<svg[^>]*aria-hidden="true"[^>]*>[\s\S]*<\/svg>$/)
     expect(html.indexOf('class="tool-timeline-track"')).toBeGreaterThan(html.indexOf('</button>'))
   })
 
@@ -35,7 +33,7 @@ describe('the timeline bar', () => {
     expect(html).toContain(`aria-label="${PAUSE_LABEL}"`)
     expect(html).not.toContain(`aria-label="${PLAY_LABEL}"`)
     expect(html).toContain('aria-valuenow="1.2"')
-    expect(html).toContain('>1.2 s / 5.0 s<')
+    expect(html).toContain('aria-valuetext="1.2 s"')
   })
 
   it('puts the playhead along the track by the time', () => {

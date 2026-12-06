@@ -1,8 +1,7 @@
 /*
- * The timeline under the preview (owner, 2026-11-30 and 2026-12-03), across the stage within its padding: one button
- * that holds the play or pause icon and the time, then the track with its playhead filling the rest. Both are drawn
- * like DialKit's controls, in its dark theme values as the history uses them, since DialKit's variables only exist
- * inside the panel.
+ * The timeline under the preview (owner, 2026-11-30, 2026-12-03 and 2026-12-06), across the stage within its padding:
+ * the play and pause button, a square, then the track with its playhead filling the rest. Both are drawn like DialKit's
+ * controls, in its dark theme values as the history uses them, since DialKit's variables only exist inside the panel.
  */
 .tool-timeline {
   display: flex;
@@ -13,14 +12,13 @@
   -webkit-user-select: none;
 }
 
-/* The icon's and the time's visible edges sit about 9px from each other and from the box's ends, as from its top. */
 .tool-timeline-play {
   flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  display: grid;
+  place-items: center;
+  width: 28px;
   height: 100%;
-  padding: 0 9px 0 6px;
+  padding: 0;
   border: none;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.05);
@@ -40,7 +38,6 @@
 }
 
 .tool-timeline-play svg {
-  flex: none;
   width: 12px;
   height: 12px;
   fill: currentColor;
@@ -88,19 +85,6 @@
   background: rgba(255, 255, 255, 0.95);
   transform: translate(-50%, -50%);
   pointer-events: none;
-}
-
-/* Every time, "0.0 s / 5.0 s" to "5.0 s / 5.0 s", is 70.2px wide in the tool's font; the fixed width keeps the button
-   from changing width as the time changes, in a font without even digits too. */
-.tool-timeline-time {
-  flex: none;
-  width: 71px;
-  color: rgba(255, 255, 255, 0.7);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 16px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {
