@@ -1,4 +1,4 @@
-import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core'
+import type { Browser, BrowserContext, Page } from 'playwright-core'
 import type {
   ExportRenderRequest,
   ExportRenderResponse,
@@ -81,6 +81,14 @@ function serialize<T>(work: () => Promise<T>): Promise<T> {
 async function launchBrowser(): Promise<Browser> {
   if (process.env.MCP_RENDER_DISABLED === '1') {
     throw new RenderUnavailableError('Server rendering is disabled by MCP_RENDER_DISABLED=1.', 'MCP_RENDER_DISABLED')
+  }
+
+  let chromium: typeof import('playwright-core')['chromium']
+  try {
+    ;({ chromium } = await import('playwright-core'))
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    throw new RenderUnavailableError(`Failed to load playwright-core on this runtime: ${detail}`, 'playwright-core')
   }
 
   const useSwiftShader = process.env.MCP_USE_SWIFTSHADER === '1'
