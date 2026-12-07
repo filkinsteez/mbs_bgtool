@@ -15,7 +15,7 @@ import { rampFor, rampSteps } from './ramps'
 import { bandShares, brightEndFirst, carriedShares, type CarryOrientation, type CarryWay } from './stageCarry'
 import { hexToLinear } from './srgb'
 import { COLOR_STAGE_GLSL } from './stageGlsl'
-import { keptDark, lightCounts, lightGroundLevel, lightModeUniforms } from './stageLight'
+import { lightCounts, lightGroundLevel, lightModeUniforms } from './stageLight'
 import { blurGrid, buildFields, COVERAGE_SPLIT, GRID_SHORT, gridSize, lightSlope, lookParts, makeNoise, mulberry32, VISIBLE, type StageField, type StageGrid } from './stageFields'
 import { assignFields, colorFields, coloredByParts, farPairs, guardedParts, KIND_DARK, KIND_PLAIN, KIND_TO_NEIGHBOR, lightPartHolds, neighbourPairs, softFields, solveWeights, stageColors, stageDimPaths, STAGE_SHARPNESS, type StageColor } from './stageSolve'
 import { noWhiteAmount, noWhiteRamp, noWhiteUniforms } from './stageNoWhite'
@@ -106,22 +106,8 @@ interface Solved {
   darkBridge: Float32Array
   /** Where a bright meeting's light lifts to at least the lighter color's (meetingLift); 0 elsewhere. */
   lift: Float32Array
-  /** In light mode, where the picture keeps today's dark look round a dark color (keptDark); null otherwise. */
-  kept: Float32Array | null
   /** Direction and hue-order side chosen by carriedShares, reused by motion frames. */
   orientation?: CarryOrientation
-}
-
-/** Each cell's split of the first five fields, for looks whose fields aren't shares. */
-function sharesOfFields(values: readonly Float32Array[], n: number): Float32Array[] {
-  const fields = values.slice(0, 5)
-  const out = fields.map(() => new Float32Array(n))
-  for (let i = 0; i < n; i++) {
-    let sum = 0
-    for (const f of fields) sum += Math.max(0, f[i])
-    if (sum > 1e-9) fields.forEach((f, k) => (out[k][i] = Math.max(0, f[i]) / sum))
-  }
-  return out
 }
 
 /**
@@ -560,8 +546,7 @@ function computeSolved(
   const bridge = new Float32Array(grid.width * grid.height)
   const darkBridge = new Float32Array(grid.width * grid.height)
   const lift = new Float32Array(grid.width * grid.height)
-  const kept = level > 0 ? keptDark(grid, byParts ? soft : sharesOfFields(values, grid.width * grid.height), colors) : null
-  return { colors, assignment, byParts, ...solution, ...drawn, bridge, darkBridge, lift, kept, orientation }
+  return { colors, assignment, byParts, ...solution, ...drawn, bridge, darkBridge, lift, orientation }
 }
 
 /** The stage for one render: reads the design once per seed, drag and format, and solves the weights once per mix. */
@@ -588,11 +573,9 @@ export function prepareColorStage(input: ColorStageInput): PreparedColorStage | 
     const n = grid.width * grid.height
     const soft = base.values.slice(0, 5)
     const zeros = new Float32Array(n)
-    const kept = level > 0 ? keptDark(grid, soft, base.colors) : null
     solved = remember(solves, solveKey, {
       ...base,
       values: [...soft, grid.glow ?? zeros, grid.slope ?? zeros, grid.seen ?? grid.lightness],
-      kept,
     })
   } else {
     const fixedOrientation = anchor && id === 'rush.split' && anchor.solved.byParts ? anchor.solved.orientation : undefined
@@ -603,11 +586,12 @@ export function prepareColorStage(input: ColorStageInput): PreparedColorStage | 
   // With no white or light color on, the brightest light stays a light shade of the colors (stageNoWhite.ts).
   const noWhite = noWhiteAmount(pack, solved.colors, level)
   const peakSeen = anchor ? (anchor.design.grid.seen ?? anchor.design.grid.lightness) : (grid.seen ?? grid.lightness)
+  const lightRangeGrid = anchor ? anchor.design.grid.lightness : grid.lightness
   const textures = { ...fieldTextures(input.gpu, grid, solved.values), uMixRamps: rampTexture(input.gpu, solved.colors, grid, solved, pack.id, noWhite) }
   return {
     chunk: COLOR_STAGE_GLSL,
     // The engine's glow reads the colors' dim paths with these, so a glow fades through the same colors as its light.
-    uniforms: { ...stageUniforms(solved), uMixBridgeSize: [grid.width, grid.height], ...glowDimUniforms(stageDimPaths(solved.colors)), ...lightModeUniforms(pack, level, solved.colors), ...noWhiteUniforms(solved.colors, noWhite, peakSeen) },
+    uniforms: { ...stageUniforms(solved), uMixBridgeSize: [grid.width, grid.height], ...glowDimUniforms(stageDimPaths(solved.colors)), ...lightModeUniforms(pack, level, solved.colors, lightRangeGrid), ...noWhiteUniforms(solved.colors, noWhite, peakSeen) },
     textures,
     release() {
       for (const target of Object.values(textures)) input.gpu.release(target)
@@ -688,15 +672,14 @@ export function colorRamp(unit: readonly number[], path: readonly DimPoint[] = [
 
 /**
  * Every color's ramp as one texture: a row per color, a column per step; below the five ramp rows, the meeting lines
- * on the stage grid (the spill in red, the dark lines in green, the lift in blue, row 5 the grid's top row), and in
- * light mode below those, on the stage grid too, where the dark look is kept (red). They share the texture because one
- * more would take a look's shader past WebGL's 16 texture units. `noWhite`: how much the pale shades keep their color
- * (noWhiteRamp).
+ * on the stage grid (the spill in red, the dark lines in green, the lift in blue, row 5 the grid's top row). They
+ * share the texture because one more would take a look's shader past WebGL's 16 texture units. `noWhite`: how much the
+ * pale shades keep their color (noWhiteRamp).
  */
-function rampTexture(gpu: Gpu, colors: readonly StageColor[], grid: StageGrid, { bridge, darkBridge, lift, kept }: Pick<Solved, 'bridge' | 'darkBridge' | 'lift' | 'kept'>, pack: PackId, noWhite: number): Target {
+function rampTexture(gpu: Gpu, colors: readonly StageColor[], grid: StageGrid, { bridge, darkBridge, lift }: Pick<Solved, 'bridge' | 'darkBridge' | 'lift'>, pack: PackId, noWhite: number): Target {
   const gl = gpu.gl
   const width = Math.max(RAMP_STEPS, grid.width)
-  const height = 5 + grid.height * (kept ? 2 : 1)
+  const height = 5 + grid.height
   const data = new Float32Array(width * height * 4)
   colors.slice(0, 5).forEach((c, k) => {
     const own = rampFor(c.hex, pack)
@@ -708,7 +691,6 @@ function rampTexture(gpu: Gpu, colors: readonly StageColor[], grid: StageGrid, {
       data[4 * ((5 + y) * width + x)] = bridge[y * grid.width + x]
       data[4 * ((5 + y) * width + x) + 1] = darkBridge[y * grid.width + x]
       data[4 * ((5 + y) * width + x) + 2] = lift[y * grid.width + x]
-      if (kept) data[4 * ((5 + grid.height + y) * width + x)] = kept[y * grid.width + x]
     }
   const target = gpu.acquire(width, height)
   gl.bindTexture(gl.TEXTURE_2D, target.texture)
