@@ -1,4 +1,4 @@
-import type { Browser, BrowserContext, Page } from 'playwright-core'
+import type { Browser, BrowserContext, BrowserType, Page } from 'playwright-core'
 import type {
   ExportRenderRequest,
   ExportRenderResponse,
@@ -8,6 +8,12 @@ import type {
   ProbeRenderResponse,
   RendererInfo,
 } from './renderTypes'
+
+const DEFAULT_EXECUTABLE_TIMEOUT_MS = 45_000
+const DEFAULT_LAUNCH_TIMEOUT_MS = 30_000
+const DEFAULT_RENDER_TIMEOUT_MS = 45_000
+const DEFAULT_EXPORT_TIMEOUT_MS = 60_000
+const CLOSE_TIMEOUT_MS = 5_000
 
 export class RenderUnavailableError extends Error {
   readonly dependency: string
@@ -58,6 +64,68 @@ let session: RenderSession | null = null
 let queue: Promise<unknown> = Promise.resolve()
 let cleanupRegistered = false
 
+function envTimeoutMs(name: string, fallback: number): number {
+  const raw = process.env[name]
+  if (!raw) return fallback
+  const parsed = Number(raw)
+  return Number.isFinite(parsed) && parsed >= 50 ? Math.round(parsed) : fallback
+}
+
+/**
+ * Strips Chromium flags from `@sparticuz/chromium` that conflict with or overwrite Playwright's own launch flags
+ * (notably `--headless`, `--disable-features=...`, and `--enable-features=...`, where Chromium only honors the last
+ * occurrence).
+ */
+export function filterSparticuzArgs(args: readonly string[]): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const arg of args) {
+    if (
+      arg.startsWith('--headless') ||
+      arg.startsWith('--disable-features=') ||
+      arg.startsWith('--enable-features=') ||
+      arg === '--no-sandbox' ||
+      arg === '--no-default-browser-check'
+    ) {
+      continue
+    }
+    if (seen.has(arg)) continue
+    seen.add(arg)
+    out.push(arg)
+  }
+  return out
+}
+
+export async function withTimeout<T>(promise: Promise<T>, ms: number, label: string, dependency: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new RenderUnavailableError(`${label} timed out after ${ms}ms`, dependency))
+        }, ms)
+      }),
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
+async function closeWithLimit(work: Promise<unknown>, limitMs: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      work.catch(() => undefined),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, limitMs)
+      }),
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
 function registerShutdownCleanup(): void {
   if (cleanupRegistered) return
   cleanupRegistered = true
@@ -83,7 +151,7 @@ async function launchBrowser(): Promise<Browser> {
     throw new RenderUnavailableError('Server rendering is disabled by MCP_RENDER_DISABLED=1.', 'MCP_RENDER_DISABLED')
   }
 
-  let chromium: typeof import('playwright-core')['chromium']
+  let chromium: BrowserType
   try {
     ;({ chromium } = await import('playwright-core'))
   } catch (error) {
@@ -91,6 +159,7 @@ async function launchBrowser(): Promise<Browser> {
     throw new RenderUnavailableError(`Failed to load playwright-core on this runtime: ${detail}`, 'playwright-core')
   }
 
+  const launchTimeout = envTimeoutMs('MCP_LAUNCH_TIMEOUT_MS', DEFAULT_LAUNCH_TIMEOUT_MS)
   const useSwiftShader = process.env.MCP_USE_SWIFTSHADER === '1'
   const swiftShaderArgs = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
 
@@ -98,6 +167,7 @@ async function launchBrowser(): Promise<Browser> {
     return chromium.launch({
       executablePath: process.env.MCP_CHROME_PATH,
       headless: true,
+      timeout: launchTimeout,
       args: useSwiftShader ? swiftShaderArgs : [],
     })
   }
@@ -107,14 +177,21 @@ async function launchBrowser(): Promise<Browser> {
     try {
       const sparticuz = (await import('@sparticuz/chromium')).default
       sparticuz.setGraphicsMode = true
-      const executablePath = await sparticuz.executablePath()
-      const filteredArgs = sparticuz.args.filter((arg) => !arg.startsWith('--headless'))
+      const executablePath = await withTimeout(
+        sparticuz.executablePath(),
+        envTimeoutMs('MCP_EXECUTABLE_TIMEOUT_MS', DEFAULT_EXECUTABLE_TIMEOUT_MS),
+        'Extracting headless Chromium binary',
+        '@sparticuz/chromium',
+      )
+      const filteredArgs = filterSparticuzArgs(sparticuz.args)
       return await chromium.launch({
         executablePath,
         headless: true,
+        timeout: launchTimeout,
         args: filteredArgs,
       })
     } catch (error) {
+      if (error instanceof RenderUnavailableError) throw error
       const detail = error instanceof Error ? error.message : String(error)
       throw new RenderUnavailableError(`Headless Chromium failed to start on this server runtime: ${detail}`, '@sparticuz/chromium + WebGL2/SwiftShader')
     }
@@ -124,6 +201,7 @@ async function launchBrowser(): Promise<Browser> {
     return await chromium.launch({
       channel: 'chrome',
       headless: true,
+      timeout: launchTimeout,
       args: useSwiftShader ? swiftShaderArgs : [],
     })
   } catch (error) {
@@ -177,8 +255,8 @@ async function openRenderPage(origin: string): Promise<RenderSession> {
     })
     return { browser, context, page, origin, info }
   } catch (error) {
-    await context.close().catch(() => undefined)
-    await browser.close().catch(() => undefined)
+    await closeWithLimit(context.close(), 1_000)
+    await closeWithLimit(browser.close(), CLOSE_TIMEOUT_MS)
     if (error instanceof RenderUnavailableError) throw error
     const detail = error instanceof Error ? error.message : String(error)
     throw new RenderUnavailableError(`Failed to initialize MCP renderer at ${renderUrl}: ${detail}`, 'headless Chromium + /mcp/render')
@@ -199,8 +277,19 @@ async function closeRendererInternal(): Promise<void> {
   const current = session
   session = null
   if (!current) return
-  await current.context.close().catch(() => undefined)
-  await current.browser.close().catch(() => undefined)
+  await closeWithLimit(current.context.close(), 1_000)
+  await closeWithLimit(current.browser.close(), CLOSE_TIMEOUT_MS)
+}
+
+async function runWithTimeout<TResult>(label: string, timeoutMs: number, work: () => Promise<TResult>): Promise<TResult> {
+  try {
+    return await withTimeout(work(), timeoutMs, label, 'headless Chromium + WebGL2/SwiftShader')
+  } catch (error) {
+    await closeRendererInternal()
+    if (error instanceof RenderUnavailableError) throw error
+    const detail = error instanceof Error ? error.message : String(error)
+    throw new RenderUnavailableError(`${label} failed: ${detail}`, 'headless Chromium + WebGL2/SwiftShader')
+  }
 }
 
 export function closeRenderer(): Promise<void> {
@@ -217,10 +306,13 @@ export function getRendererInfo(origin: string): Promise<RendererInfo> {
 export function renderProbe(origin: string, request: ProbeRenderRequest): Promise<RenderedProbe> {
   return serialize(async () => {
     const active = await ensureSession(origin)
-    const raw: ProbeRenderResponse = await active.page.evaluate((req) => {
-      if (!window.mcpRender) throw new Error('window.mcpRender is not ready.')
-      return window.mcpRender.renderProbe(req)
-    }, request)
+    const timeoutMs = envTimeoutMs('MCP_RENDER_TIMEOUT_MS', DEFAULT_RENDER_TIMEOUT_MS)
+    const raw: ProbeRenderResponse = await runWithTimeout('Headless probe render', timeoutMs, () =>
+      active.page.evaluate((req) => {
+        if (!window.mcpRender) throw new Error('window.mcpRender is not ready.')
+        return window.mcpRender.renderProbe(req)
+      }, request),
+    )
     return {
       width: raw.width,
       height: raw.height,
@@ -233,10 +325,13 @@ export function renderProbe(origin: string, request: ProbeRenderRequest): Promis
 export function renderPreview(origin: string, request: PreviewRenderRequest): Promise<RenderedPreview> {
   return serialize(async () => {
     const active = await ensureSession(origin)
-    const raw: PreviewRenderResponse = await active.page.evaluate((req) => {
-      if (!window.mcpRender) throw new Error('window.mcpRender is not ready.')
-      return window.mcpRender.renderPreview(req)
-    }, request)
+    const timeoutMs = envTimeoutMs('MCP_RENDER_TIMEOUT_MS', DEFAULT_RENDER_TIMEOUT_MS)
+    const raw: PreviewRenderResponse = await runWithTimeout('Headless preview render', timeoutMs, () =>
+      active.page.evaluate((req) => {
+        if (!window.mcpRender) throw new Error('window.mcpRender is not ready.')
+        return window.mcpRender.renderPreview(req)
+      }, request),
+    )
     return {
       width: raw.width,
       height: raw.height,
@@ -251,10 +346,13 @@ export function renderPreview(origin: string, request: PreviewRenderRequest): Pr
 export function renderExport(origin: string, request: ExportRenderRequest): Promise<RenderedExport> {
   return serialize(async () => {
     const active = await ensureSession(origin)
-    const raw: ExportRenderResponse = await active.page.evaluate((req) => {
-      if (!window.mcpRender) throw new Error('window.mcpRender is not ready.')
-      return window.mcpRender.renderExport(req)
-    }, request)
+    const timeoutMs = envTimeoutMs('MCP_EXPORT_TIMEOUT_MS', envTimeoutMs('MCP_RENDER_TIMEOUT_MS', DEFAULT_EXPORT_TIMEOUT_MS))
+    const raw: ExportRenderResponse = await runWithTimeout('Headless export render', timeoutMs, () =>
+      active.page.evaluate((req) => {
+        if (!window.mcpRender) throw new Error('window.mcpRender is not ready.')
+        return window.mcpRender.renderExport(req)
+      }, request),
+    )
     return {
       fileName: raw.fileName,
       width: raw.width,

@@ -375,7 +375,7 @@ function readDesign(input: ColorStageInput): StageGrid | null {
   const pw = w * COVERAGE_SPLIT
   const ph = h * COVERAGE_SPLIT
   const raw = gpu.acquire(pw, ph)
-  gpu.draw(gpu.program(buildRecipeShader(program, 'radiance')), raw, {
+  gpu.draw(gpu.program(buildRecipeShader(program, 'radiance', undefined, true, 2, program.shaderDefines?.(ctx))), raw, {
     uniforms: { ...input.engine(pw, ph, [0, 0], 1 / (Math.min(pw, ph) * 2), 2), ...input.scatterUniforms },
     textures: input.scatterTextures,
   })

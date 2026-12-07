@@ -56,6 +56,13 @@ type AnyCanvas = HTMLCanvasElement | OffscreenCanvas
 const POOL_RENDERS = 2
 const POOL_BYTES = 256 * 1024 * 1024
 
+export interface GpuOptions {
+  /** Max bytes kept in the free render-target pool between renders (defaults to 256 MB). */
+  readonly maxPoolBytes?: number
+  /** Max renders an unused target stays in the free pool (defaults to 2). */
+  readonly maxPoolRenders?: number
+}
+
 /** KHR_parallel_shader_compile: whether a program has finished compiling and linking, answered without waiting. */
 const COMPLETION_STATUS_KHR = 0x91b1
 
@@ -95,11 +102,15 @@ export class Gpu {
   private readonly releasedAt = new Map<Target, number>()
   /** Target formats whose framebuffers have been checked once; the check waits for the GPU, so it isn't repeated. */
   private readonly checkedFormats = new Set<string>()
+  private readonly maxPoolBytes: number
+  private readonly maxPoolRenders: number
   private renders = 0
   private lost = false
 
-  constructor(canvas: AnyCanvas) {
+  constructor(canvas: AnyCanvas, options?: GpuOptions) {
     this.canvas = canvas
+    this.maxPoolBytes = options?.maxPoolBytes ?? POOL_BYTES
+    this.maxPoolRenders = options?.maxPoolRenders ?? POOL_RENDERS
     const gl = canvas.getContext('webgl2', {
       alpha: false,
       antialias: false,
@@ -361,8 +372,8 @@ export class Gpu {
 
   /**
    * Call once at the end of each render. Frees pooled targets that the last
-   * POOL_RENDERS renders did not use, and the oldest while the pool is over
-   * POOL_BYTES. Creating a target waits for the GPU, so repeated renders of
+   * maxPoolRenders renders did not use, and the oldest while the pool is over
+   * maxPoolBytes. Creating a target waits for the GPU, so repeated renders of
    * one size reuse theirs.
    */
   trimPool(): void {
@@ -371,7 +382,7 @@ export class Gpu {
     for (let i = this.freeTargets.length - 1; i >= 0; i--) {
       const target = this.freeTargets[i]
       const size = targetBytes(target)
-      if (this.renders - (this.releasedAt.get(target) ?? 0) > POOL_RENDERS || bytes + size > POOL_BYTES) {
+      if (this.renders - (this.releasedAt.get(target) ?? 0) > this.maxPoolRenders || bytes + size > this.maxPoolBytes) {
         this.freeTargets.splice(i, 1)
         this.releasedAt.delete(target)
         this.destroyTarget(target)
@@ -379,6 +390,15 @@ export class Gpu {
         bytes += size
       }
     }
+  }
+
+  /** Destroys every unused target currently in the pool without touching compiled programs or live targets. */
+  clearPool(): void {
+    for (const target of this.freeTargets) {
+      this.releasedAt.delete(target)
+      this.destroyTarget(target)
+    }
+    this.freeTargets.length = 0
   }
 
   draw(program: Program, target: Target | null, options: DrawOptions = {}): void {

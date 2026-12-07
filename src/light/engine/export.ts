@@ -68,11 +68,16 @@ export function exportFileName(
 /** Encodes top-down RGBA8 pixels as a JPEG. Every alpha must be 255: the opaque canvas drops it. */
 export async function encodeJpeg(pixels: Uint8Array<ArrayBuffer>, width: number, height: number): Promise<Blob> {
   const canvas = new OffscreenCanvas(width, height)
-  const context = canvas.getContext('2d', { alpha: false })
-  if (!context) throw new Error('2D canvas is not available for JPEG encoding.')
-  const image = new ImageData(new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.byteLength), width, height)
-  context.putImageData(image, 0, 0)
-  return canvas.convertToBlob({ type: 'image/jpeg', quality: JPEG_QUALITY })
+  try {
+    const context = canvas.getContext('2d', { alpha: false })
+    if (!context) throw new Error('2D canvas is not available for JPEG encoding.')
+    const image = new ImageData(new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.byteLength), width, height)
+    context.putImageData(image, 0, 0)
+    return await canvas.convertToBlob({ type: 'image/jpeg', quality: JPEG_QUALITY })
+  } finally {
+    canvas.width = 0
+    canvas.height = 0
+  }
 }
 
 /**

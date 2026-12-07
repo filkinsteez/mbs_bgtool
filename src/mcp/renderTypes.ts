@@ -48,7 +48,7 @@ export interface ProbeRenderResponse {
 
 export interface ExportRenderRequest {
   readonly query: string
-  /** Optional override (defaults to 2 with automatic fallback to 1, matching the editor). */
+  /** Optional override (defaults to 1 in headless MCP exports to stay within serverless memory limits; 2 retries at 1 on failure). */
   readonly supersample?: 1 | 2
 }
 

@@ -987,6 +987,7 @@ float groundLightness(float a, float depth) {
   return L + 0.02 * gradientNoise(vec2(a * 1.3 + 9.1, depth * 2.0 + 1.7), uHorizonSeed + 7) + 0.02 * domeAt(a, 0.0) * exp(-depth / 0.15);
 }
 
+#ifndef SUNSET_LIGHTNESS_ONLY
 // How much of a light middle a point gets where two of the sky's parts meet, from their shares of the light (sa, sb)
 // and colors at luminance 1: along the line where the two lead equally (meetBridge on each one's share of the pair,
 // the slope read from this pixel's neighbours, per short side), where together they give a fair part of the light
@@ -1070,6 +1071,7 @@ vec3 atLightness(vec3 col, float L, float lowest) {
   float highest = mix(mix(1.6, 2.1, smoothstep(0.06, 0.1, own)), 3.4, smoothstep(0.18, 0.24, own));
   return col * clamp(L * L * L / own, lowest, highest);
 }
+#endif
 
 vec3 auxRadiance(vec2 uv, vec2 p) {
   vec2 d = p - uSun;
@@ -1133,6 +1135,11 @@ vec3 auxRadiance(vec2 uv, vec2 p) {
   // line on both sides of the light, with no stripes running along the line, and the frame keeps a dim strip there.
   float hs = abs(h);
   float behind = smoothstep(0.0, 0.8, -h);
+#ifdef SUNSET_LIGHTNESS_ONLY
+  float L = mix(skyLightness(a, hs), uSkyL.w, behind);
+  if (uGroundOn == 1) L = mix(groundLightness(a, -h), L, edge);
+  return vec3(L * L * L) * uLevel;
+#else
   if (uLightnessOnly == 1) {
     float L = mix(skyLightness(a, hs), uSkyL.w, behind);
     if (uGroundOn == 1) L = mix(groundLightness(a, -h), L, edge);
@@ -1179,6 +1186,7 @@ vec3 auxRadiance(vec2 uv, vec2 p) {
     col = meetColorsAt5(pc, pq, 2, ${SKY_MEET_SHARPNESS.toFixed(1)}, edgeLit) * y * meetDarkLight(edgeShown, edgeDark) / max(edgeShown, 1e-8);
   }
   return col * uLevel;
+#endif
 }
 
 // The place along the bands for the color stage (mergedBands gives the same on a grid). x: 0 on the horizon line by
@@ -1223,6 +1231,7 @@ export const sunsetMerged: RecipeDefinition = {
   defaultColors: ['#0064E0', '#FFD61E', '#FF4F00', '#1FCDF0', '#0064E0', '#0064E0', '#0064E0', NO_LIGHT],
   params: PARAMS,
   fragment: FRAGMENT,
+  shaderDefines: (ctx) => (ctx.bool('lightnessOnly') ? ['SUNSET_LIGHTNESS_ONLY'] : []),
   uniforms,
   scatter: [{ source: 'aux', shape: 'lens', radius: (ctx) => ctx.num('lens'), size: () => 8 }],
   radianceScale: 0.5,

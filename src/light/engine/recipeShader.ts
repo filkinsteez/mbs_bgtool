@@ -17,21 +17,42 @@ uniform float uExposureScale; // 2^exposure
 // Averages uSubsamples^2 samples of SAMPLE(uv, p) per pixel. Used for the lens base, the post-pass input and scatter
 // sources. Alpha is the mean grain weight in radiance mode. Output 1 (drawn only into the lens base) is each sample's
 // own exposed light where it is brighter than the halo's start, which feeds halation in its own color; it is taken
-// per sample so thin bright lines count before they are averaged away.
-function subsampledMain(sample: string, clampNegative: boolean, weighted: boolean): string {
+// per sample so thin bright lines count before they are averaged away. When the sample count is known at compile time
+// (1 or 2), specialize the loop so software WebGL compilers (SwiftShader LLVM) don't unroll 16 copies of large shaders.
+function subsampledMain(sample: string, clampNegative: boolean, weighted: boolean, subsamples?: number): string {
+  if (subsamples === 1) {
+    return /* glsl */ `
+layout(location = 0) out vec4 fragColor;
+layout(location = 1) out vec4 hotColor;
+void main() {
+  vec2 corner = gl_FragCoord.xy - 0.5 + uTileOrigin;
+  vec2 uv = (corner + 0.5) / uRenderSize;
+  vec2 p = (uv - 0.5) * uFrameAspect;
+  vec3 c = ${sample}(uv, p);
+  if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
+  ${clampNegative ? 'c = max(c, vec3(0.0));' : ''}
+  vec3 exposed = max(c, vec3(0.0)) * uExposureScale;
+  vec3 hot = exposed * smoothstep(1.0, 2.0, max(dot(exposed, LUMA) / uHalationStart.x, maxComponent(exposed) / uHalationStart.y));
+  fragColor = vec4(c, ${weighted ? 'sceneGrainWeight(uv, p)' : '1.0'});
+  hotColor = vec4(hot, 1.0);
+}
+`
+  }
+  const bound = subsamples === 2 ? 2 : 4
+  const guardJ = subsamples === 2 ? '' : '\n    if (j >= uSubsamples) break;'
+  const guardI = subsamples === 2 ? '' : '\n      if (i >= uSubsamples) break;'
+  const invExpr = subsamples === 2 ? '0.5' : '1.0 / float(uSubsamples)'
   return /* glsl */ `
 layout(location = 0) out vec4 fragColor;
 layout(location = 1) out vec4 hotColor;
 void main() {
   vec2 corner = gl_FragCoord.xy - 0.5 + uTileOrigin;
-  float inv = 1.0 / float(uSubsamples);
+  float inv = ${invExpr};
   vec3 sum = vec3(0.0);
   vec3 hot = vec3(0.0);
   float weight = 0.0;
-  for (int j = 0; j < 4; j++) {
-    if (j >= uSubsamples) break;
-    for (int i = 0; i < 4; i++) {
-      if (i >= uSubsamples) break;
+  for (int j = 0; j < ${bound}; j++) {${guardJ}
+    for (int i = 0; i < ${bound}; i++) {${guardI}
       vec2 uv = (corner + (vec2(float(i), float(j)) + 0.5) * inv) / uRenderSize;
       vec2 p = (uv - 0.5) * uFrameAspect;
       vec3 c = ${sample}(uv, p);
@@ -120,17 +141,20 @@ export function buildRecipeShader(
   mode: RecipeShaderMode,
   stage?: string,
   halation = true,
+  subsamples?: number,
+  defines?: readonly string[],
 ): string {
-  const head = GLSL_HEADER + ENGINE_UNIFORMS + CHUNK_LIBRARY
+  const defineHeader = defines?.length ? `${defines.map((name) => `#define ${name}`).join('\n')}\n` : ''
+  const head = GLSL_HEADER + defineHeader + ENGINE_UNIFORMS + CHUNK_LIBRARY
   switch (mode) {
     case 'radiance':
-      return head + program.fragment + sceneRadianceGlsl(program, stage) + grainWeightGlsl(program) + subsampledMain('sceneRadiance', true, true)
+      return head + program.fragment + sceneRadianceGlsl(program, stage) + grainWeightGlsl(program) + subsampledMain('sceneRadiance', true, true, subsamples)
     case 'composite':
       return head + (halation ? '' : '#define LENS_NO_HALATION\n') + LENS_COMPOSITE_GLSL + program.fragment + sceneRadianceGlsl(program, stage) + grainWeightGlsl(program) + COMPOSITE_MAIN
     case 'source':
-      return head + program.fragment + subsampledMain('radiance', true, false)
+      return head + program.fragment + subsampledMain('radiance', true, false, subsamples)
     case 'aux':
-      return head + program.fragment + subsampledMain('auxRadiance', false, false)
+      return head + program.fragment + subsampledMain('auxRadiance', false, false, subsamples)
     default: {
       const unknown: never = mode
       throw new Error(`Unknown shader mode: ${String(unknown)}`)

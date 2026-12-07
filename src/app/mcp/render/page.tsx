@@ -1,11 +1,16 @@
 'use client'
 
 import { useEffect } from 'react'
-import { exportPreset, LightRenderer, type Scene } from '@/light'
+import { encodeJpeg, exportFileName, exportSize, LightRenderer, type Scene } from '@/light'
 import type { ExportRenderRequest, ExportRenderResponse, HeadlineOverlay, McpRenderApi, PreviewRenderRequest, PreviewRenderResponse, ProbeRenderRequest, ProbeRenderResponse, RendererInfo } from '@/mcp/renderTypes'
 import { controlNameParts, exportRequest } from '@/tool/exportImage'
 import { customMix, drawnMix, frameSize, isLight, parseQuery, sceneLook, type ToolState } from '@/tool/state'
 import { picksAspect, toolScene, type ScenePicks } from '@/tool/toolScene'
+
+/** Smaller GPU texture pool budget for headless software rendering (browser tool defaults to 256 MB). */
+const HEADLESS_POOL_BYTES = 64 * 1024 * 1024
+/** Bounds per-tile RGBA16F memory during 4K headless exports (1024x1024x8 = 8 MB vs 33 MB at 2048). */
+const HEADLESS_EXPORT_TILE_SIZE = 1024
 
 declare global {
   interface Window {
@@ -156,7 +161,7 @@ export default function McpRenderPage() {
     let renderer: LightRenderer | null = null
     try {
       const canvas = document.createElement('canvas')
-      renderer = new LightRenderer(canvas)
+      renderer = new LightRenderer(canvas, { maxPoolBytes: HEADLESS_POOL_BYTES, maxPoolRenders: 1 })
       const gl = renderer.gpu.gl
       const debug = gl.getExtension('WEBGL_debug_renderer_info')
       const rendererInfo: RendererInfo = {
@@ -213,18 +218,24 @@ export default function McpRenderPage() {
           const outCanvas = document.createElement('canvas')
           outCanvas.width = width
           outCanvas.height = height
-          const ctx = outCanvas.getContext('2d', { alpha: false })
-          if (!ctx) throw new Error('2D canvas is not available for preview encoding.')
-          const imageData = new ImageData(new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.byteLength), width, height)
-          ctx.putImageData(imageData, 0, 0)
+          let jpegBytes: Uint8Array
+          try {
+            const ctx = outCanvas.getContext('2d', { alpha: false })
+            if (!ctx) throw new Error('2D canvas is not available for preview encoding.')
+            const imageData = new ImageData(new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.byteLength), width, height)
+            ctx.putImageData(imageData, 0, 0)
 
-          if (request.overlay) drawHeadline(ctx, width, height, request.overlay)
-          if (request.label) drawBadge(ctx, width, height, request.label, request.overlay)
+            if (request.overlay) drawHeadline(ctx, width, height, request.overlay)
+            if (request.label) drawBadge(ctx, width, height, request.label, request.overlay)
 
-          const blob = await new Promise<Blob>((resolve, reject) => {
-            outCanvas.toBlob((result) => (result ? resolve(result) : reject(new Error('Preview JPEG encoding failed.'))), 'image/jpeg', request.quality ?? 0.86)
-          })
-          const jpegBytes = new Uint8Array(await blob.arrayBuffer())
+            const blob = await new Promise<Blob>((resolve, reject) => {
+              outCanvas.toBlob((result) => (result ? resolve(result) : reject(new Error('Preview JPEG encoding failed.'))), 'image/jpeg', request.quality ?? 0.86)
+            })
+            jpegBytes = new Uint8Array(await blob.arrayBuffer())
+          } finally {
+            outCanvas.width = 0
+            outCanvas.height = 0
+          }
           return {
             width,
             height,
@@ -241,23 +252,44 @@ export default function McpRenderPage() {
           const preset = { id: 'tool', pack: state.pack, scene }
           const nameParts = controlNameParts({ drag: state.drag, mix: customMix(state) })
           const size = exportRequest(state.format === 'custom' ? picks.frame : state.format)
+          const { width, height, label } = exportSize(size)
+          const fileName = exportFileName(preset, label, nameParts)
 
-          let supersample: 1 | 2 = request.supersample ?? 2
+          // Reuse the single activeRenderer WebGL2 context and default to 1x supersample for headless MCP exports so
+          // 4K renders stay within serverless memory limits without compiling a second WebGL context.
+          let supersample: 1 | 2 = request.supersample ?? 1
           let retryReason: string | undefined
-          let result
+          const renderAt = (factor: 1 | 2) => {
+            activeRenderer.render(scene, {
+              width,
+              height,
+              aspect: picksAspect(picks),
+              supersample: factor,
+              tileSize: HEADLESS_EXPORT_TILE_SIZE,
+            })
+            activeRenderer.gpu.checkErrors()
+            return activeRenderer.readPixels()
+          }
+
+          let pixels: Uint8Array<ArrayBuffer>
           try {
-            result = await exportPreset(preset, { ...size, supersample, nameParts })
+            pixels = renderAt(supersample)
           } catch (error) {
             if (supersample === 1) throw error
             retryReason = error instanceof Error ? error.message : String(error)
             supersample = 1
-            result = await exportPreset(preset, { ...size, supersample: 1, nameParts })
+            pixels = renderAt(1)
+          } finally {
+            // Free the 4K RGBA8 output target and pooled tiles before JPEG encoding allocates its 2D canvas.
+            activeRenderer.releaseOutput()
           }
-          const jpegBytes = new Uint8Array(await result.blob.arrayBuffer())
+
+          const blob = await encodeJpeg(pixels, width, height)
+          const jpegBytes = new Uint8Array(await blob.arrayBuffer())
           return {
-            fileName: result.fileName,
-            width: result.width,
-            height: result.height,
+            fileName,
+            width,
+            height,
             supersample,
             ...(retryReason ? { retryReason } : {}),
             jpegBase64: bytesToBase64(jpegBytes),

@@ -392,6 +392,8 @@ export interface RecipeProgram {
    * The engine prepends the chunk library and its own uniforms.
    */
   fragment: string
+  /** Optional `#define` names for compiling `fragment` for a scene; must match the runtime uniform path bit-for-bit. */
+  shaderDefines?: (ctx: RecipeContext) => readonly string[]
   uniforms: (ctx: RecipeContext) => UniformMap
   /**
    * Scattered light, before post passes and the lens. The engine blurs the
