@@ -168,6 +168,24 @@ describe('carriedShares', () => {
       }
     expect(inDark / all).toBeLessThan(0.25)
   })
+
+  it('keeps a fixed axis and hue-order side across frames when given a motion anchor orientation', () => {
+    const pack = getPack('elemental')
+    const colors = stageColors(pack, defaultMix(pack), true)
+    const grid = skyFromTop(0.02)
+    const fields = colors.map(() => new Float32Array(grid.width * grid.height))
+    let chosen: { axis?: readonly [number, number]; flip: boolean } | undefined
+    const base = carriedShares(grid, colors, fields, 5, { kind: 'grain', axis: null }, null, undefined, (o) => (chosen = o))
+    expect(chosen?.axis).toHaveLength(2)
+    const same = carriedShares(grid, colors, fields, 5, { kind: 'grain', axis: null }, null, chosen)
+    same.forEach((arr, k) => arr.forEach((v, i) => expect(v).toBeCloseTo(base[k][i], 6)))
+    const inverted = carriedShares(grid, colors, fields, 5, { kind: 'grain', axis: null }, null, { axis: chosen!.axis, flip: !chosen!.flip })
+    const baseMid = middles(base, grid)
+    const invMid = middles(inverted, grid)
+    const tan = colors.findIndex((c) => c.hex === '#B8996E')
+    const plum = colors.findIndex((c) => c.hex === '#4A0A3C')
+    expect(Math.sign(baseMid[tan] - baseMid[plum])).toBe(-Math.sign(invMid[tan] - invMid[plum]))
+  })
 })
 
 /** Sunrise's place along the bands for a drag from the top down: 0 at the top row, 1 at the bottom, tilted by `tilt` across the frame. */

@@ -206,10 +206,11 @@ export function useVideoExport(): VideoExportControls {
     setStatus('busy')
     setProgress(0)
     try {
+      const line = motionLine(picks.look, picks.seed, picksAspect(picks), drag)
       const outcome = await exportVideo({
-        sceneAt: (at) => toolScene(picks, at),
+        sceneAt: (at) => toolScene(picks, at, line),
         lightSceneAt: (at) => lightScene(picks, at),
-        line: motionLine(picks.look, picks.seed, picksAspect(picks), drag),
+        line,
         lookKey: lookKey(picks),
         frame: picks.frame,
         fileName: videoFileName(toolScene(picks, drag), picks.pack, size, { drag, mix }),

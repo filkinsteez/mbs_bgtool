@@ -256,6 +256,12 @@ export interface ColorMixSettings {
    * and 1 the ground is White's or Ice's shade at that share of its lightness. Packs without White or Ice ignore it.
    */
   ground?: number
+  /**
+   * End-of-path recipe params while drawing a motion frame before the end of the path: the stage keeps its color
+   * placement or orientation from that full-path frame so colors never flip or jump as the light grows, and converges
+   * seamlessly to the still picture at the end. Left out on stills, drags and held frames.
+   */
+  anchor?: Readonly<Record<string, ParamValue>>
 }
 
 export interface Scene {

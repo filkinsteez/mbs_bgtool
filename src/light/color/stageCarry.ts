@@ -42,6 +42,14 @@ const PASSES = 24
 
 export type CarryWay = { kind: 'outline' } | { kind: 'grain'; axis: readonly [number, number] | null }
 
+/** The direction and color-order side chosen by `carriedShares`, so motion frames can keep the full path's orientation. */
+export interface CarryOrientation {
+  /** Unit vector across the grain in grid-cell coordinates (for `kind: 'grain'`). */
+  axis?: readonly [number, number]
+  /** Whether the non-mirrored hue order is reversed along the places. */
+  flip: boolean
+}
+
 /** 0 under 0, 1 over 1, smooth between. */
 function smooth01(v: number): number {
   const t = Math.min(1, Math.max(0, v))
@@ -153,7 +161,14 @@ function outlinePlace(emit: Float32Array, w: number, h: number): Float32Array {
 }
 
 /** A place across the light's grain that stays the same along each band: a seeded, fanning warp of the axis, spread along the grain. */
-function grainPlace(L: Float32Array, w: number, h: number, axis: readonly [number, number] | null, seed: number): Float32Array {
+function grainPlace(
+  L: Float32Array,
+  w: number,
+  h: number,
+  axis: readonly [number, number] | null,
+  seed: number,
+  fixedUnitAxis?: readonly [number, number],
+): { place: Float32Array; unitAxis: readonly [number, number] } {
   const n = w * h
   const short = Math.min(w, h)
   const lb = blurGrid(L, w, h, 1.5)
@@ -170,7 +185,10 @@ function grainPlace(L: Float32Array, w: number, h: number, axis: readonly [numbe
     }
   let ux: number
   let uy: number
-  if (axis) {
+  if (fixedUnitAxis) {
+    ux = fixedUnitAxis[0]
+    uy = fixedUnitAxis[1]
+  } else if (axis) {
     const dx = axis[0] * w
     const dy = axis[1] * h
     const d = Math.hypot(dx, dy) || 1
@@ -248,16 +266,26 @@ function grainPlace(L: Float32Array, w: number, h: number, axis: readonly [numbe
       }
     t = next
   }
-  return t
+  return { place: t, unitAxis: [ux, uy] }
 }
 
 /**
  * Each color's share per grid cell. `fields[k]`: where the look's parts ask for color k (only to pick which end of the
  * hue order goes where, and where Meta Blue's main light is); `way`: how the look's light runs; `shownCounts[k]`, in
  * light mode: how much a cell counts toward color k's share as the light-mode picture shows it (lightCounts), in place
- * of the light or the area.
+ * of the light or the area. When `fixed` is given (motion frames), its axis and flip override the per-frame choice so
+ * colors never invert mid-reveal.
  */
-export function carriedShares(grid: StageGrid, colors: readonly StageColor[], fields: readonly Float32Array[], seed: number, way: CarryWay, shownCounts: readonly Float32Array[] | null = null): Float32Array[] {
+export function carriedShares(
+  grid: StageGrid,
+  colors: readonly StageColor[],
+  fields: readonly Float32Array[],
+  seed: number,
+  way: CarryWay,
+  shownCounts: readonly Float32Array[] | null = null,
+  fixed?: CarryOrientation,
+  onOrientation?: (orientation: CarryOrientation) => void,
+): Float32Array[] {
   const { width: w, height: h } = grid
   const n = w * h
   const K = colors.length
@@ -271,12 +299,17 @@ export function carriedShares(grid: StageGrid, colors: readonly StageColor[], fi
   const lit = way.kind === 'outline' ? L.map((v) => v * v) : area
   const litTotal = lit.reduce((a, b) => a + b, 0) || 1
   let place: Float32Array
+  let grainUnitAxis: readonly [number, number] | undefined
   if (way.kind === 'outline') {
     const along = outlinePlace(emit, w, h)
     const num = carry(Float32Array.from(emit, (e, i) => e * along[i]), w, h)
     const den = carry(emit, w, h)
     place = num.map((v, i) => (den[i] > 1e-12 ? v / den[i] : along[i]))
-  } else place = grainPlace(L, w, h, way.axis, seed)
+  } else {
+    const grain = grainPlace(L, w, h, way.axis, seed, fixed?.axis)
+    place = grain.place
+    grainUnitAxis = grain.unitAxis
+  }
   // Each cell's place as the share of the light before it, so a stretch's length is a share of the light; and as the
   // share of the colored area before it, which only picks which end of the hue order goes where, as before.
   const byPlace = Array.from({ length: n }, (_, i) => i).sort((a, b) => place[a] - place[b])
@@ -413,7 +446,8 @@ export function carriedShares(grid: StageGrid, colors: readonly StageColor[], fi
     if (s > 1e-12) agree += (m / s - 0.5) * (order.indexOf(k) - (K - 1) / 2)
   })
   const [kept, flipped] = [fit(false), fit(true)]
-  const flip = !mirror && (Math.abs(flipped - kept) > FIT_CLEAR * Math.max(flipped, kept) ? flipped < kept : agree < 0)
+  const flip = fixed ? fixed.flip : !mirror && (Math.abs(flipped - kept) > FIT_CLEAR * Math.max(flipped, kept) ? flipped < kept : agree < 0)
+  onOrientation?.({ ...(grainUnitAxis ? { axis: grainUnitAxis } : {}), flip })
   // Each color's pull, set until it covers its share of the colored area: it takes the cells nearest what it asks for
   // first and reaches further only as far as its share needs.
   const mbShare = colors[mbK]?.share ?? 0

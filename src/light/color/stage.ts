@@ -7,12 +7,12 @@ import { runPostPasses } from '../engine/passes'
 import { NO_PROFILE } from '../engine/profile'
 import { buildRecipeShader } from '../engine/recipeShader'
 import { lightnessOnlyParams, mergedBands } from '../recipes/sunset/merged'
-import { isRecipeId, type ColorMixSettings, type LensSettings, type RecipeContext, type RecipeId, type RecipeProgram, type Scene, type UniformMap } from '../scene'
+import { isRecipeId, type ColorMixSettings, type LensSettings, type ParamValue, type RecipeContext, type RecipeId, type RecipeProgram, type Scene, type UniformMap } from '../scene'
 import { defaultMix, META_BLUE_HEX, mixFromShares, type ColorMix } from './mix'
 import { linearToOklab, oklchToLinear } from './oklab'
 import { getPack, hueOrder, isPackId, type ColorPack, type PackId } from './packs'
 import { rampFor, rampSteps } from './ramps'
-import { bandShares, brightEndFirst, carriedShares, type CarryWay } from './stageCarry'
+import { bandShares, brightEndFirst, carriedShares, type CarryOrientation, type CarryWay } from './stageCarry'
 import { hexToLinear } from './srgb'
 import { COLOR_STAGE_GLSL } from './stageGlsl'
 import { keptDark, lightCounts, lightGroundLevel, lightModeUniforms } from './stageLight'
@@ -33,9 +33,18 @@ export const COLOR_DESIGN_PACK: PackId = 'atmospheric'
  * are what the user picked, and `ground` light mode's ground (ColorMixSettings.ground), left out at 0. A look that
  * renders its own design lightness (LIGHTNESS_ONLY) draws that instead. Without this the scene draws exactly as before.
  */
-export function withColorMix(scene: Scene, pack: ColorPack, mix: ColorMix, ground = 0): Scene {
+export function withColorMix(scene: Scene, pack: ColorPack, mix: ColorMix, ground = 0, anchor?: Readonly<Record<string, ParamValue>>): Scene {
   const ownLightness = LIGHTNESS_ONLY[scene.recipe]
-  return { ...scene, ...(ownLightness ? { params: ownLightness(scene.params) } : {}), colorMix: { pack: pack.id, shares: [...mix.shares], ...(ground > 0 ? { ground } : {}) } }
+  return {
+    ...scene,
+    ...(ownLightness ? { params: ownLightness(scene.params) } : {}),
+    colorMix: {
+      pack: pack.id,
+      shares: [...mix.shares],
+      ...(ground > 0 ? { ground } : {}),
+      ...(anchor ? { anchor: ownLightness ? ownLightness(anchor) : anchor } : {}),
+    },
+  }
 }
 
 /** Looks that render their design lightness alone (grey) for the stage, in place of a design drawn in a pack. */
@@ -51,6 +60,12 @@ export interface PreparedColorStage {
   release(): void
 }
 
+export interface ColorStageAnchor {
+  key: string
+  design: Design
+  solved: Solved
+}
+
 export interface ColorStageInput {
   gpu: Gpu
   program: RecipeProgram
@@ -63,6 +78,8 @@ export interface ColorStageInput {
   exposureScale: number
   /** The scene's lens, so the stage reads the light as the picture shows it, after the lens's spread. */
   lens?: LensSettings
+  /** Optional solved end-of-path stage for motion frames before the end of the path. */
+  anchor?: ColorStageAnchor
 }
 
 interface Design {
@@ -91,6 +108,8 @@ interface Solved {
   lift: Float32Array
   /** In light mode, where the picture keeps today's dark look round a dark color (keptDark); null otherwise. */
   kept: Float32Array | null
+  /** Direction and hue-order side chosen by carriedShares, reused by motion frames. */
+  orientation?: CarryOrientation
 }
 
 /** Each cell's split of the first five fields, for looks whose fields aren't shares. */
@@ -445,77 +464,150 @@ export function colorStageNeedsDesign(program: RecipeProgram, ctx: RecipeContext
   return !designs.has(designKey({ program, ctx, exposureScale }))
 }
 
-/** The stage for one render: reads the design once per seed, drag and format, and solves the weights once per mix. */
-export function prepareColorStage(input: ColorStageInput): PreparedColorStage | null {
+function getOrReadDesign(input: ColorStageInput, skipFields = false): { key: string; design: Design } | null {
   const key = designKey(input)
   let design = designs.get(key)
-  if (!design) {
-    const grid = readDesign(input)
-    if (!grid) return null
-    const id = input.program.id
-    const recipe = isRecipeId(id) ? id : 'contour.rim'
-    const parts = isRecipeId(id) ? lookParts(id, input.ctx.params, input.ctx.aspect) : []
-    design = remember(designs, key, { grid, fields: buildFields(recipe, parts, grid, input.ctx.seed, input.ctx.aspect) })
+  if (design) {
+    remember(designs, key, design)
+    if (!skipFields && design.fields.length === 0) {
+      const id = input.program.id
+      const recipe = isRecipeId(id) ? id : 'contour.rim'
+      const parts = isRecipeId(id) ? lookParts(id, input.ctx.params, input.ctx.aspect) : []
+      design = remember(designs, key, { grid: design.grid, fields: buildFields(recipe, parts, design.grid, input.ctx.seed, input.ctx.aspect) })
+    }
+    return { key, design }
   }
+  const grid = readDesign(input)
+  if (!grid) return null
+  if (skipFields) return { key, design: remember(designs, key, { grid, fields: [] }) }
+  const id = input.program.id
+  const recipe = isRecipeId(id) ? id : 'contour.rim'
+  const parts = isRecipeId(id) ? lookParts(id, input.ctx.params, input.ctx.aspect) : []
+  design = remember(designs, key, { grid, fields: buildFields(recipe, parts, grid, input.ctx.seed, input.ctx.aspect) })
+  return { key, design }
+}
+
+/** Solves and caches the end-of-path stage for motion frames, or null while shaders are still compiling. */
+export function resolveColorStageAnchor(input: ColorStageInput): ColorStageAnchor | null {
+  const read = getOrReadDesign(input)
+  if (!read) return null
+  const { key, design } = read
+  const pack = getPack(isPackId(input.settings.pack) ? input.settings.pack : COLOR_DESIGN_PACK)
+  const mix = mixFromShares(pack, input.settings.shares) ?? defaultMix(pack)
+  const level = lightGroundLevel(pack, input.settings)
+  const solveKey = `${key}|${pack.id}|${mix.shares.map((share) => share.toFixed(9)).join(',')}${level > 0 ? `|ground ${level}` : ''}`
+  const { fields, grid } = design
+  let solved = solves.get(solveKey)
+  if (solved) {
+    remember(solves, solveKey, solved)
+  } else {
+    solved = remember(solves, solveKey, computeSolved(input, pack, mix, level, fields, grid))
+  }
+  return { key: solveKey, design, solved }
+}
+
+function computeSolved(
+  input: ColorStageInput,
+  pack: ColorPack,
+  mix: ColorMix,
+  level: number,
+  fields: readonly StageField[],
+  grid: StageGrid,
+  fixedOrientation?: CarryOrientation,
+): Solved {
+  const byParts = coloredByParts(fields)
+  const colors = stageColors(pack, mix, byParts)
+  const assignment = assignFields(colors, fields, input.ctx.seed)
+  const values = colorFields(fields, assignment, colors, byParts ? (grid.seen ?? grid.lightness) : undefined)
+  const own = values.map((v, k): StageField => ({ name: fields[assignment[k]]?.name ?? 'none', want: fields[assignment[k]]?.want ?? 'any', values: v }))
+  const solution = solveWeights(grid, own, colors, colors.map((_, k) => k), STAGE_SHARPNESS, byParts)
+  // A look colored by its parts draws the soft blend: each color's share, spread as far as the light changes, then
+  // the light as the picture shows it, which its lightness masks key on.
+  const wants = colors.map((_, k) => fields[assignment[k]]?.want)
+  void softFields
+  void guardedParts
+  void lightPartHolds
+  void wants
+  const id = input.program.id
+  const sky = isRecipeId(id) ? lookParts(id, input.ctx.params, input.ctx.aspect).find((p) => p.kind === 'horizon') : undefined
+  const way: CarryWay = id === 'contour.merged' ? { kind: 'outline' } : { kind: 'grain', axis: sky && sky.kind === 'horizon' ? sky.sky : null }
+  // Sunrise places its colors along its own place along the bands, the pack's brighter end at the drag's start.
+  const bands = id === 'sunset.merged' ? mergedBands(input.ctx.params, input.ctx.aspect, grid.width, grid.height) : null
+  const brightFirst = brightEndFirst(hueOrder(pack).map((i) => linearToOklab(hexToLinear(pack.colors[i].hex))[0]))
+  // In light mode each color covers its share of what the light-mode picture shows as colored.
+  const counts = byParts && level > 0 ? lightCounts(grid, colors, pack, level) : null
+  let orientation: CarryOrientation | undefined
+  const soft = !byParts
+    ? []
+    : bands
+      ? bandShares(grid, colors, bands.place, brightFirst, counts)
+      : carriedShares(grid, colors, values, input.ctx.seed, way, counts, fixedOrientation, (picked) => (orientation = picked))
+  const drawn = byParts
+    ? {
+        values: [
+          ...Array.from({ length: 5 }, (_, k) => soft[k] ?? new Float32Array(grid.width * grid.height)),
+          grid.glow ?? new Float32Array(grid.width * grid.height),
+          grid.slope ?? new Float32Array(grid.width * grid.height),
+          grid.seen ?? grid.lightness,
+        ],
+        weights: colors.map(() => 1),
+      }
+    : { values, weights: solution.weights }
+  // Prototype: no meeting lines, no lift and no spill; the hue order keeps far hues apart.
+  void meetingLines
+  void darkMeetingLines
+  void meetingLift
+  const bridge = new Float32Array(grid.width * grid.height)
+  const darkBridge = new Float32Array(grid.width * grid.height)
+  const lift = new Float32Array(grid.width * grid.height)
+  const kept = level > 0 ? keptDark(grid, byParts ? soft : sharesOfFields(values, grid.width * grid.height), colors) : null
+  return { colors, assignment, byParts, ...solution, ...drawn, bridge, darkBridge, lift, kept, orientation }
+}
+
+/** The stage for one render: reads the design once per seed, drag and format, and solves the weights once per mix. */
+export function prepareColorStage(input: ColorStageInput): PreparedColorStage | null {
+  const id = input.program.id
+  const anchor = input.anchor
+  // Contour's outline and hot spot stay still while the light grows along its path, so motion frames keep the full
+  // path's spatial color shares directly instead of re-solving outlinePlace/flip per partial frame.
+  const reuseAnchorShares = Boolean(anchor && id === 'contour.merged' && anchor.solved.byParts)
+  const read = getOrReadDesign(input, reuseAnchorShares)
+  if (!read) return null
+  const { key, design } = read
   const pack = getPack(isPackId(input.settings.pack) ? input.settings.pack : COLOR_DESIGN_PACK)
   const mix = mixFromShares(pack, input.settings.shares) ?? defaultMix(pack)
   const level = lightGroundLevel(pack, input.settings)
   // Shares to nine places, so a mix that differs from one solved ahead of time only in rounding finds that solve.
-  const solveKey = `${key}|${pack.id}|${mix.shares.map((share) => share.toFixed(9)).join(',')}${level > 0 ? `|ground ${level}` : ''}`
+  const solveKey = `${key}|${pack.id}|${mix.shares.map((share) => share.toFixed(9)).join(',')}${level > 0 ? `|ground ${level}` : ''}${anchor ? `|anchor:${anchor.key}` : ''}`
   const { fields, grid } = design
   let solved = solves.get(solveKey)
-  if (!solved) {
-    const byParts = coloredByParts(fields)
-    const colors = stageColors(pack, mix, byParts)
-    const assignment = assignFields(colors, fields, input.ctx.seed)
-    const values = colorFields(fields, assignment, colors, byParts ? (grid.seen ?? grid.lightness) : undefined)
-    const own = values.map((v, k): StageField => ({ name: fields[assignment[k]]?.name ?? 'none', want: fields[assignment[k]]?.want ?? 'any', values: v }))
-    const solution = solveWeights(grid, own, colors, colors.map((_, k) => k), STAGE_SHARPNESS, byParts)
-    // A look colored by its parts draws the soft blend: each color's share, spread as far as the light changes, then
-    // the light as the picture shows it, which its lightness masks key on.
-    const wants = colors.map((_, k) => fields[assignment[k]]?.want)
-    void softFields
-    void guardedParts
-    void lightPartHolds
-    void wants
-    const id = input.program.id
-    const sky = isRecipeId(id) ? lookParts(id, input.ctx.params, input.ctx.aspect).find((p) => p.kind === 'horizon') : undefined
-    const way: CarryWay = id === 'contour.merged' ? { kind: 'outline' } : { kind: 'grain', axis: sky && sky.kind === 'horizon' ? sky.sky : null }
-    // Sunrise places its colors along its own place along the bands, the pack's brighter end at the drag's start.
-    const bands = id === 'sunset.merged' ? mergedBands(input.ctx.params, input.ctx.aspect, grid.width, grid.height) : null
-    const brightFirst = brightEndFirst(hueOrder(pack).map((i) => linearToOklab(hexToLinear(pack.colors[i].hex))[0]))
-    // In light mode each color covers its share of what the light-mode picture shows as colored.
-    const counts = byParts && level > 0 ? lightCounts(grid, colors, pack, level) : null
-    const soft = !byParts ? [] : bands ? bandShares(grid, colors, bands.place, brightFirst, counts) : carriedShares(grid, colors, values, input.ctx.seed, way, counts)
-    const drawn = byParts
-      ? {
-          values: [
-            ...Array.from({ length: 5 }, (_, k) => soft[k] ?? new Float32Array(grid.width * grid.height)),
-            grid.glow ?? new Float32Array(grid.width * grid.height),
-            grid.slope ?? new Float32Array(grid.width * grid.height),
-            grid.seen ?? grid.lightness,
-          ],
-          weights: colors.map(() => 1),
-        }
-      : { values, weights: solution.weights }
-    // Prototype: no meeting lines, no lift and no spill; the hue order keeps far hues apart.
-    void meetingLines
-    void darkMeetingLines
-    void meetingLift
-    const bridge = new Float32Array(grid.width * grid.height)
-    const darkBridge = new Float32Array(grid.width * grid.height)
-    const lift = new Float32Array(grid.width * grid.height)
-    const kept = level > 0 ? keptDark(grid, byParts ? soft : sharesOfFields(values, grid.width * grid.height), colors) : null
-    solved = remember(solves, solveKey, { colors, assignment, byParts, ...solution, ...drawn, bridge, darkBridge, lift, kept })
+  if (solved) {
+    remember(solves, solveKey, solved)
+  } else if (reuseAnchorShares && anchor) {
+    const base = anchor.solved
+    const n = grid.width * grid.height
+    const soft = base.values.slice(0, 5)
+    const zeros = new Float32Array(n)
+    const kept = level > 0 ? keptDark(grid, soft, base.colors) : null
+    solved = remember(solves, solveKey, {
+      ...base,
+      values: [...soft, grid.glow ?? zeros, grid.slope ?? zeros, grid.seen ?? grid.lightness],
+      kept,
+    })
+  } else {
+    const fixedOrientation = anchor && id === 'rush.split' && anchor.solved.byParts ? anchor.solved.orientation : undefined
+    solved = remember(solves, solveKey, computeSolved(input, pack, mix, level, fields, grid, fixedOrientation))
   }
-  lastReport = { hexes: solved.colors.map((c) => c.hex), light: solved.light, reads: solved.reads, fields: solved.assignment.map((f) => fields[f]?.name ?? '') }
+  const reportFields = reuseAnchorShares && anchor ? anchor.design.fields : fields
+  lastReport = { hexes: solved.colors.map((c) => c.hex), light: solved.light, reads: solved.reads, fields: solved.assignment.map((f) => reportFields[f]?.name ?? '') }
   // With no white or light color on, the brightest light stays a light shade of the colors (stageNoWhite.ts).
   const noWhite = noWhiteAmount(pack, solved.colors, level)
+  const peakSeen = anchor ? (anchor.design.grid.seen ?? anchor.design.grid.lightness) : (grid.seen ?? grid.lightness)
   const textures = { ...fieldTextures(input.gpu, grid, solved.values), uMixRamps: rampTexture(input.gpu, solved.colors, grid, solved, pack.id, noWhite) }
   return {
     chunk: COLOR_STAGE_GLSL,
     // The engine's glow reads the colors' dim paths with these, so a glow fades through the same colors as its light.
-    uniforms: { ...stageUniforms(solved), uMixBridgeSize: [grid.width, grid.height], ...glowDimUniforms(stageDimPaths(solved.colors)), ...lightModeUniforms(pack, level, solved.colors), ...noWhiteUniforms(solved.colors, noWhite, grid.seen ?? grid.lightness) },
+    uniforms: { ...stageUniforms(solved), uMixBridgeSize: [grid.width, grid.height], ...glowDimUniforms(stageDimPaths(solved.colors)), ...lightModeUniforms(pack, level, solved.colors), ...noWhiteUniforms(solved.colors, noWhite, peakSeen) },
     textures,
     release() {
       for (const target of Object.values(textures)) input.gpu.release(target)

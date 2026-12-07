@@ -168,7 +168,7 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
   const timeline = useTimeline(picks, path, timelineKey(state, path), () => {
     if (!dragRef.current) placeDrag(path)
   })
-  const previewScene = useMemo(() => (timeline.line && timeline.line !== drag ? toolScene(picks, timeline.line) : scene), [timeline.line, drag, picks, scene])
+  const previewScene = useMemo(() => (timeline.line && timeline.line !== drag ? toolScene(picks, timeline.line, path) : scene), [timeline.line, drag, picks, path, scene])
   const video = useVideoExport()
 
   const labels = useMemo(() => panelLabels(chosenFilter), [chosenFilter])
