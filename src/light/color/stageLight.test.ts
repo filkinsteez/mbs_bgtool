@@ -7,18 +7,7 @@ import { hexToLinear } from './srgb'
 import { withColorMix } from './stage'
 import type { StageGrid } from './stageFields'
 import { COLOR_STAGE_GLSL } from './stageGlsl'
-import {
-  ACTIVE_LIGHT_MODE,
-  darkness,
-  designLightRange,
-  groundColor,
-  LIGHT_MODE_OPTION_1,
-  LIGHT_MODE_OPTION_2,
-  lightCounts,
-  lightGroundLevel,
-  lightModeUniforms,
-  lightRise,
-} from './stageLight'
+import { darkness, designLightRange, groundColor, LIGHT_MODE_CURVE, lightCounts, lightGroundLevel, lightModeUniforms, lightRise } from './stageLight'
 import { stageColors } from './stageSolve'
 
 const primary = getPack('primary')
@@ -55,8 +44,8 @@ describe("light mode's ground setting", () => {
     expect(on.uMixGroundColor).toEqual(hexToLinear('#FFFFFF'))
     expect(Array.from(on.uMixNominal as Float32Array).slice(0, 2)).toEqual(colors.map((c) => Math.fround(luminance(hexToLinear(c.hex)))))
     expect(Array.from(on.uMixDark as Float32Array).slice(0, 2)).toEqual([0, 1])
-    expect((on.uMixLightCurve as number[])[0]).toBeGreaterThan(0.35)
-    expect(on.uMixLightLift).toEqual([ACTIVE_LIGHT_MODE.lightLift, ACTIVE_LIGHT_MODE.darkLift])
+    expect((on.uMixLightCurve as number[])[0]).toBeGreaterThan(0.4)
+    expect(on.uMixLightLift).toEqual([LIGHT_MODE_CURVE.lightLift, LIGHT_MODE_CURVE.darkLift])
   })
 
   it('goes into the scene only while on, so a scene without light mode stays as it was', () => {
@@ -73,45 +62,39 @@ describe("light mode's ground setting", () => {
 })
 
 describe('how a color maps onto the light ground in light mode', () => {
-  it('moves monotonically from the ground at the ambient floor to peak color at the bright end, with no solarization', () => {
-    for (const profile of [LIGHT_MODE_OPTION_1, LIGHT_MODE_OPTION_2]) {
-      for (const [own, dark] of [
-        [0.145, 0],
-        [0.022, 1],
-      ] as const) {
-        const atFloor = lightRise(own, dark, 0, 1, 0, 1, profile)
-        expect(atFloor.t).toBe(0)
-        expect(atFloor.y).toBeCloseTo(1)
-        let lastT = 0
-        let lastY = 1
-        for (let L = 0.05; L <= 1.001; L += 0.05) {
-          const next = lightRise(own, dark, L ** 3, 1, 0, 1, profile)
-          expect(next.t).toBeGreaterThanOrEqual(lastT - 1e-12)
-          expect(next.y).toBeLessThanOrEqual(lastY + 1e-12)
-          lastT = next.t
-          lastY = next.y
-        }
-        expect(lastT).toBeCloseTo(1)
-        // Dark colors lift above their dark hex luminance so light mode stays airy.
-        if (dark === 1) expect(Math.cbrt(lastY)).toBeGreaterThan(0.45)
+  it('moves monotonically from the ground at the ambient floor to a softened peak color at the bright end', () => {
+    for (const [own, dark] of [
+      [0.145, 0],
+      [0.022, 1],
+    ] as const) {
+      const atFloor = lightRise(own, dark, 0, 1, 0, 1)
+      expect(atFloor.t).toBe(0)
+      expect(atFloor.y).toBeCloseTo(1)
+      let lastT = 0
+      let lastY = 1
+      for (let L = 0.05; L <= 1.001; L += 0.05) {
+        const next = lightRise(own, dark, L ** 3, 1, 0, 1)
+        expect(next.t).toBeGreaterThanOrEqual(lastT - 1e-12)
+        expect(next.y).toBeLessThanOrEqual(lastY + 1e-12)
+        lastT = next.t
+        lastY = next.y
       }
+      expect(lastT).toBeCloseTo(1)
+      // Both Meta Blue and dark accents stay in a bright, airy register at peak.
+      expect(Math.cbrt(lastY)).toBeGreaterThan(0.65)
     }
   })
 
   it('keeps dark-room designs anchored near 0 and lifts high-ambient designs like Wash onto the ground', () => {
-    const darkRoom = grid(20, 1, (x) => (x < 16 ? 0.04 : 0.6) ** 3)
+    const darkRoom = grid(20, 1, (x) => (x < 16 ? 0.02 : 0.6) ** 3)
     const wash = grid(20, 1, (x) => (0.5 + 0.02 * x) ** 3)
-    const rDark = designLightRange(darkRoom.lightness, LIGHT_MODE_OPTION_1)
-    const rWash = designLightRange(wash.lightness, LIGHT_MODE_OPTION_1)
+    const rDark = designLightRange(darkRoom.lightness)
+    const rWash = designLightRange(wash.lightness)
     expect(rDark.floorSub).toBe(0)
-    expect(rWash.floorSub).toBeGreaterThan(0.4)
+    expect(rWash.floorSub).toBeGreaterThan(0.45)
     // Outer wash pixels (L = 0.50) sit near the White/Ice ground instead of saturated mid-blue.
-    const washOuter = lightRise(0.145, 0, 0.5 ** 3, 0.903, rWash.floorSub, rWash.hi, LIGHT_MODE_OPTION_1)
-    expect(Math.cbrt(washOuter.y)).toBeGreaterThan(0.9)
-    // Option 2 pushes mid and peak tones even lighter than Option 1.
-    const o1Peak = lightRise(0.145, 0, 0.9 ** 3, 1, 0, 1, LIGHT_MODE_OPTION_1)
-    const o2Peak = lightRise(0.145, 0, 0.9 ** 3, 1, 0, 1, LIGHT_MODE_OPTION_2)
-    expect(o2Peak.y).toBeGreaterThan(o1Peak.y)
+    const washOuter = lightRise(0.145, 0, 0.5 ** 3, 0.903, rWash.floorSub, rWash.hi)
+    expect(Math.cbrt(washOuter.y)).toBeGreaterThan(0.94)
   })
 
   it('counts Near-black as fully dark, Slate as mostly dark, and Meta Blue and Steel as light', () => {

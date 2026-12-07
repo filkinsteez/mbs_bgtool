@@ -7,11 +7,12 @@ import { hexToLinear } from './srgb'
 import type { StageGrid } from './stageFields'
 import type { StageColor } from './stageSolve'
 
-// Light mode: the ground under the light is White in Primary and Ice in Atmospheric. Each frame's design lightness is
-// mapped monotonically from its ambient floor (White/Ice ground, t = 0) up to its bright end (peak color, t = 1),
-// evaluated along each color's own pale ramp in ramps.ts. Every color shares the same normalized light curve so
-// neighbouring colors blend smoothly with no white seams, no grey blotches, and no solarization lines, and bright
-// full-frame looks (Contour Wash, Sunrise, Rush) open cleanly onto the White/Ice canvas just like dark-room Contour.
+// Light mode (updated 2026-12-07, owner Option 2): the ground under the light is White in Primary and Ice in
+// Atmospheric. Each frame's design lightness is mapped monotonically from its ambient floor (White/Ice ground, t = 0)
+// up to its bright end (softened peak color, t = 1), evaluated along each color's own pale ramp in ramps.ts. Every
+// color shares the same normalized light curve so neighbouring colors blend smoothly with no white seams, no grey
+// blotches, and no solarization lines, and bright full-frame looks (Contour Wash, Sunrise, Rush) open cleanly onto
+// the White/Ice canvas just like dark-room Contour.
 
 const luminance = (c: readonly number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
 
@@ -49,37 +50,8 @@ const DARK = [0.35, 0.5] as const
 /** How dark a color is (DARK): 1 for Near-black, 0 for Meta Blue and the lighter colors. */
 export const darkness = (c: Pick<StageColor, 'lightness'>): number => 1 - smoothRange(c.lightness, DARK)
 
-/** Tunable parameters for the monotone light-mode tone curve. */
-export interface LightModeProfile {
-  /** Multiplier on (ambientFloor - floorDead) subtracted from design lightness, capped at floorCap. */
-  floorGain: number
-  floorDead: number
-  floorCap: number
-  /** Minimum upper anchor for normalizing design lightness (p98 is clamped to [hiMin, 1]). */
-  hiMin: number
-  /** Exponent on normalized lightness u in [0, 1]; higher values keep more of the dim-to-mid field White/Ice. */
-  pow: number
-  /** Peak lightness lift toward white: ownL + (1 - ownL) * (lightLift + darkLift * dark). */
-  lightLift: number
-  darkLift: number
-  /** Exponent for blending into exact groundColor as t approaches 0. */
-  groundMixPow: number
-}
-
-/** Option 1: clean White/Ice canvas with crisp vibrant Meta Blue and refined cool slate accents. */
-export const LIGHT_MODE_OPTION_1: LightModeProfile = {
-  floorGain: 0.9,
-  floorDead: 0.04,
-  floorCap: 0.48,
-  hiMin: 0.82,
-  pow: 1.45,
-  lightLift: 0.05,
-  darkLift: 0.25,
-  groundMixPow: 3.4,
-}
-
-/** Option 2: airier "almost white with blue hues", lifting Meta Blue and dark accents into a brighter pastel-sky register. */
-export const LIGHT_MODE_OPTION_2: LightModeProfile = {
+/** Light mode tone-curve constants (owner, 2026-12-07: airy white/ice ground with softened blue and slate accents). */
+export const LIGHT_MODE_CURVE = {
   floorGain: 0.96,
   floorDead: 0.025,
   floorCap: 0.52,
@@ -88,10 +60,7 @@ export const LIGHT_MODE_OPTION_2: LightModeProfile = {
   lightLift: 0.32,
   darkLift: 0.38,
   groundMixPow: 2.6,
-}
-
-/** Active light-mode profile used by the shader and share solve. */
-export const ACTIVE_LIGHT_MODE: LightModeProfile = LIGHT_MODE_OPTION_1
+} as const
 
 const rangeCache = new WeakMap<Float32Array, { lo: number; hi: number }>()
 
@@ -99,7 +68,7 @@ const rangeCache = new WeakMap<Float32Array, { lo: number; hi: number }>()
  * Smooth ambient floor (mean of the lowest 15% of design lightness cells) and bright end (p98) from the design grid.
  * Computed from the design pack alone, so it is identical across packs and never changes when color sliders move.
  */
-export function designLightRange(lightness: Float32Array, profile: LightModeProfile = ACTIVE_LIGHT_MODE): { floorSub: number; hi: number } {
+export function designLightRange(lightness: Float32Array): { floorSub: number; hi: number } {
   let cached = rangeCache.get(lightness)
   if (!cached) {
     const sorted = Float32Array.from(lightness).sort()
@@ -112,8 +81,8 @@ export function designLightRange(lightness: Float32Array, profile: LightModeProf
     cached = { lo, hi }
     rangeCache.set(lightness, cached)
   }
-  const floorSub = Math.min(profile.floorCap, Math.max(0, profile.floorGain * Math.max(0, cached.lo - profile.floorDead)))
-  const hi = Math.min(1, Math.max(profile.hiMin, cached.hi))
+  const floorSub = Math.min(LIGHT_MODE_CURVE.floorCap, Math.max(0, LIGHT_MODE_CURVE.floorGain * Math.max(0, cached.lo - LIGHT_MODE_CURVE.floorDead)))
+  const hi = Math.min(1, Math.max(LIGHT_MODE_CURVE.hiMin, cached.hi))
   return { floorSub, hi: Math.max(hi, floorSub + 0.3) }
 }
 
@@ -122,47 +91,33 @@ export function designLightRange(lightness: Float32Array, profile: LightModeProf
  * luminance y over a ground of luminance yG. Strictly monotone in y (t rises with y, Lout falls smoothly from the
  * ground to the color's light-mode peak lightness), matching mixLightShades in stageGlsl.ts.
  */
-export function lightRise(
-  own: number,
-  dark: number,
-  y: number,
-  yG: number,
-  floorSub = 0,
-  hi = 1,
-  profile: LightModeProfile = ACTIVE_LIGHT_MODE,
-): { t: number; y: number } {
+export function lightRise(own: number, dark: number, y: number, yG: number, floorSub = 0, hi = 1): { t: number; y: number } {
   const L = Math.cbrt(Math.max(y, 0))
   const LG = Math.cbrt(Math.max(yG, 0))
   const ownL = Math.cbrt(Math.max(own, 1e-6))
   const u = Math.min(1, Math.max(0, (L - floorSub) / Math.max(hi - floorSub, 0.3)))
-  const t = u ** profile.pow
-  const peakL = ownL + (1 - ownL) * (profile.lightLift + profile.darkLift * dark)
+  const t = u ** LIGHT_MODE_CURVE.pow
+  const peakL = ownL + (1 - ownL) * (LIGHT_MODE_CURVE.lightLift + LIGHT_MODE_CURVE.darkLift * dark)
   const Lout = LG + (peakL - LG) * t
   return { t, y: Lout * Lout * Lout }
 }
 
 /** The shader's light mode: ground level/color, per-color own luminance and darkness, and the frame's light-mode curve. */
-export function lightModeUniforms(
-  pack: ColorPack,
-  level: number,
-  colors: readonly StageColor[],
-  lightness?: Float32Array,
-  profile: LightModeProfile = ACTIVE_LIGHT_MODE,
-): UniformMap {
+export function lightModeUniforms(pack: ColorPack, level: number, colors: readonly StageColor[], lightness?: Float32Array): UniformMap {
   const nominal = new Float32Array(5).fill(1)
   const dark = new Float32Array(5)
   colors.slice(0, 5).forEach((c, k) => {
     nominal[k] = luminance(hexToLinear(c.hex))
     dark[k] = darkness(c)
   })
-  const { floorSub, hi } = level > 0 && lightness ? designLightRange(lightness, profile) : { floorSub: 0, hi: 1 }
+  const { floorSub, hi } = level > 0 && lightness ? designLightRange(lightness) : { floorSub: 0, hi: 1 }
   return {
     uMixGround: level,
     uMixGroundColor: groundColor(pack, level),
     uMixNominal: nominal,
     uMixDark: dark,
-    uMixLightCurve: [floorSub, hi, profile.pow, profile.groundMixPow],
-    uMixLightLift: [profile.lightLift, profile.darkLift],
+    uMixLightCurve: [floorSub, hi, LIGHT_MODE_CURVE.pow, LIGHT_MODE_CURVE.groundMixPow],
+    uMixLightLift: [LIGHT_MODE_CURVE.lightLift, LIGHT_MODE_CURVE.darkLift],
   }
 }
 
@@ -232,20 +187,14 @@ function sampleTable(table: Float32Array, size: number, x: number, out: number[]
  * then sets each color's place so that it covers its share of what the picture shows as colored. Null for a pack whose
  * colors have no ramps.
  */
-export function lightCounts(
-  grid: StageGrid,
-  colors: readonly StageColor[],
-  pack: ColorPack,
-  level: number,
-  profile: LightModeProfile = ACTIVE_LIGHT_MODE,
-): Float32Array[] | null {
+export function lightCounts(grid: StageGrid, colors: readonly StageColor[], pack: ColorPack, level: number): Float32Array[] | null {
   const read = readingTables(pack)
   if (!read) return null
   const n = grid.width * grid.height
   const ground = groundColor(pack, level)
   const yG = luminance(ground)
   const groundLab = linearToOklab(ground)
-  const { floorSub, hi } = designLightRange(grid.lightness, profile)
+  const { floorSub, hi } = designLightRange(grid.lightness)
   const shade = [0, 0, 0]
   const ab = [0, 0]
   return colors.map((c) => {
@@ -255,10 +204,10 @@ export function lightCounts(
     const counts = new Float32Array(n)
     if (j < 0) return counts
     for (let i = 0; i < n; i++) {
-      const { t, y: yk } = lightRise(own, dark, grid.lightness[i] ** 3, yG, floorSub, hi, profile)
+      const { t, y: yk } = lightRise(own, dark, grid.lightness[i] ** 3, yG, floorSub, hi)
       sampleTable(read.shade[j], 3, Math.cbrt(yk), shade)
       const scale = yk / Math.max(luminance(shade), 1e-9)
-      const toGround = (1 - t) ** profile.groundMixPow
+      const toGround = (1 - t) ** LIGHT_MODE_CURVE.groundMixPow
       const rgb = shade.map((v, ch) => v * scale * (1 - toGround) + ground[ch] * toGround)
       const [L, a, b] = linearToOklab(rgb)
       if (L < READ_VISIBLE || Math.hypot(L - groundLab[0], a - groundLab[1], b - groundLab[2]) <= READ_GROUND_NEAR) continue
