@@ -1,14 +1,11 @@
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { afterEach, describe, expect, it } from 'vitest'
-import { GET as apiMcpGet, POST as apiMcpPost } from '@/app/api/mcp/route'
+import { GET as apiMcpGet } from '@/app/api/mcp/route'
 import { GET as mcpGet, POST as mcpPost } from '@/app/mcp/route'
-import { escapeHtml, isBrowserHtmlRequest, mcpEndpointUrl, renderLandingPage } from './landingPage'
+import { renderMcpLandingHtml, wantsHtmlLandingPage } from './landingPage'
 
 const ORIGIN = 'https://mbs-bgtool.vercel.app'
-const ROUTES = [
-  { path: '/mcp', GET: mcpGet, POST: mcpPost },
-  { path: '/api/mcp', GET: apiMcpGet, POST: apiMcpPost },
-] as const
+const BROWSER_ACCEPT = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
 
 let client: Client | undefined
 
@@ -17,93 +14,142 @@ afterEach(async () => {
   client = undefined
 })
 
-describe('MCP browser setup page', () => {
-  it.each(ROUTES)('returns 200 HTML with the $path URL and Copy button for browser GET requests', async ({ path, GET }) => {
-    const response = await GET(
-      new Request(`${ORIGIN}${path}`, {
-        headers: { accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' },
-      }),
-    )
-
-    expect(response.status).toBe(200)
-    expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8')
-    expect(response.headers.get('vary')).toBe('Accept')
-
-    const html = await response.text()
-    expect(html).toContain('MBS Background Tool')
-    expect(html).toContain('Copy and paste this address into your agent to get started.')
-    expect(html).toContain(`<code id="mcp-url">${ORIGIN}${path}</code>`)
-    expect(html).toContain('<button type="button" id="copy-button" class="copy-button">Copy</button>')
-    expect(html).toContain('href="/"')
-    expect(html).toContain('Open the background tool')
+describe('wantsHtmlLandingPage', () => {
+  it('returns true for browser GET requests asking for text/html', () => {
+    expect(wantsHtmlLandingPage(new Request(`${ORIGIN}/mcp`, { headers: { accept: BROWSER_ACCEPT } }))).toBe(true)
+    expect(wantsHtmlLandingPage(new Request(`${ORIGIN}/mcp`, { headers: { accept: 'text/html' } }))).toBe(true)
+    expect(wantsHtmlLandingPage(new Request(`${ORIGIN}/mcp`, { headers: { accept: 'TEXT/HTML; charset=utf-8' } }))).toBe(true)
   })
 
-  it.each(ROUTES)('uses x-forwarded-host and x-forwarded-proto for the displayed $path URL', async ({ path, GET }) => {
-    const response = await GET(
-      new Request(`http://127.0.0.1:3006${path}?ignored=1`, {
+  it('returns false for MCP clients, JSON requests, curl defaults, and non-GET methods', () => {
+    expect(wantsHtmlLandingPage(new Request(`${ORIGIN}/mcp`))).toBe(false)
+    expect(wantsHtmlLandingPage(new Request(`${ORIGIN}/mcp`, { headers: { accept: '*/*' } }))).toBe(false)
+    expect(wantsHtmlLandingPage(new Request(`${ORIGIN}/mcp`, { headers: { accept: 'text/event-stream' } }))).toBe(false)
+    expect(wantsHtmlLandingPage(new Request(`${ORIGIN}/mcp`, { headers: { accept: 'application/json' } }))).toBe(false)
+    expect(
+      wantsHtmlLandingPage(new Request(`${ORIGIN}/mcp`, { headers: { accept: 'application/json, text/event-stream' } })),
+    ).toBe(false)
+    expect(
+      wantsHtmlLandingPage(new Request(`${ORIGIN}/mcp`, { headers: { accept: 'text/html, text/event-stream' } })),
+    ).toBe(false)
+    expect(
+      wantsHtmlLandingPage(new Request(`${ORIGIN}/mcp`, { headers: { accept: 'application/json, text/html' } })),
+    ).toBe(false)
+    expect(
+      wantsHtmlLandingPage(new Request(`${ORIGIN}/mcp`, { method: 'POST', headers: { accept: BROWSER_ACCEPT } })),
+    ).toBe(false)
+  })
+})
+
+describe('renderMcpLandingHtml', () => {
+  it('renders the endpoint URL, Cursor setup JSON, all three tools, and home link', () => {
+    const html = renderMcpLandingHtml(`${ORIGIN}/`)
+    expect(html.startsWith('<!doctype html>')).toBe(true)
+    expect(html).toContain('MBS Background Tool — MCP Server')
+    expect(html).toContain(`${ORIGIN}/mcp`)
+    expect(html).toContain('~/.cursor/mcp.json')
+    expect(html).toContain('mbs-backgrounds')
+    expect(html).toContain('get_background_options')
+    expect(html).toContain('preview_backgrounds')
+    expect(html).toContain('export_background')
+    expect(html).toContain(`href="${ORIGIN}/"`)
+  })
+
+  it('escapes HTML special characters in origin to prevent XSS', () => {
+    const hostile = 'https://evil.example/"><script>alert(1)</script>&\'test'
+    const html = renderMcpLandingHtml(hostile)
+    expect(html).not.toContain('<script>alert(1)</script>')
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
+    expect(html).toContain('&amp;&#39;test')
+    expect(html).toContain('href="/"')
+
+    const jsOrigin = renderMcpLandingHtml('javascript:alert(1)')
+    expect(jsOrigin).not.toContain('href="javascript:')
+    expect(jsOrigin).toContain('href="/"')
+  })
+})
+
+describe('/mcp and /api/mcp route handlers', () => {
+  it('returns the HTML landing page for browser GET requests to /mcp and /api/mcp', async () => {
+    const response = await mcpGet(
+      new Request(`${ORIGIN}/mcp`, {
+        headers: { accept: BROWSER_ACCEPT },
+      }),
+    )
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8')
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    const html = await response.text()
+    expect(html).toContain(`${ORIGIN}/mcp`)
+    expect(html).toContain('get_background_options')
+    expect(html).toContain('preview_backgrounds')
+    expect(html).toContain('export_background')
+
+    const aliasResponse = await apiMcpGet(
+      new Request(`${ORIGIN}/api/mcp`, {
         headers: {
-          accept: 'text/html',
-          'x-forwarded-host': 'mbs-bgtool.vercel.app',
+          accept: BROWSER_ACCEPT,
           'x-forwarded-proto': 'https',
+          'x-forwarded-host': 'preview.example.com',
+        },
+      }),
+    )
+    expect(aliasResponse.status).toBe(200)
+    expect(aliasResponse.headers.get('content-type')).toBe('text/html; charset=utf-8')
+    expect(await aliasResponse.text()).toContain('https://preview.example.com/mcp')
+  })
+
+  it('escapes hostile forwarded host headers in GET /mcp HTML output', async () => {
+    const response = await mcpGet(
+      new Request('http://127.0.0.1:3000/mcp', {
+        headers: {
+          accept: BROWSER_ACCEPT,
+          'x-forwarded-proto': 'https',
+          'x-forwarded-host': 'evil.example"><script>alert(1)</script>',
+        },
+      }),
+    )
+    expect(response.status).toBe(200)
+    const html = await response.text()
+    expect(html).not.toContain('<script>alert(1)</script>')
+  })
+
+  it('delegates non-HTML GET /mcp requests to mcp-handler (HTTP 405 JSON-RPC)', async () => {
+    const acceptHeaders: Array<string | undefined> = [
+      'text/event-stream',
+      'application/json',
+      'application/json, text/event-stream',
+      '*/*',
+      undefined,
+    ]
+
+    for (const accept of acceptHeaders) {
+      const headers = accept ? { accept } : undefined
+      const response = await mcpGet(new Request(`${ORIGIN}/mcp`, { headers }))
+      expect(response.status).toBe(405)
+      expect(response.headers.get('content-type')).toContain('application/json')
+      const body = (await response.json()) as { jsonrpc?: string; error?: { code: number; message: string } }
+      expect(body.jsonrpc).toBe('2.0')
+      expect(body.error?.code).toBe(-32000)
+    }
+  })
+
+  it('still completes MCP initialize and tools/list over POST /mcp', async () => {
+    client = new Client({ name: 'route-test', version: '1.0.0' })
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${ORIGIN}/mcp`), {
+        fetch: (url, init) => {
+          const request = new Request(url, init)
+          return request.method === 'POST' ? mcpPost(request) : mcpGet(request)
         },
       }),
     )
 
-    const html = await response.text()
-    expect(html).toContain(`<code id="mcp-url">https://mbs-bgtool.vercel.app${path}</code>`)
-  })
-
-  it.each(ROUTES)('delegates non-browser GET requests on $path to mcp-handler instead of returning HTML', async ({ path, GET }) => {
-    const headersList: HeadersInit[] = [
-      { accept: 'text/event-stream' },
-      { accept: 'application/json' },
-      { accept: 'text/html, text/event-stream' },
-      { accept: '*/*' },
-      {},
-    ]
-
-    for (const headers of headersList) {
-      const request = new Request(`${ORIGIN}${path}`, { headers })
-      expect(isBrowserHtmlRequest(request)).toBe(false)
-
-      const response = await GET(request)
-      expect(response.headers.get('content-type')).not.toContain('text/html')
-
-      const body = await response.json()
-      expect(body).toMatchObject({ jsonrpc: '2.0', error: { code: -32000 } })
-    }
-  })
-
-  it.each(ROUTES)('keeps POST tools/list working through mcp-handler on $path', async ({ path, POST }) => {
-    client = new Client({ name: 'test', version: '1.0.0' })
-    await client.connect(
-      new StreamableHTTPClientTransport(new URL(`${ORIGIN}${path}`), {
-        fetch: (url, init) => POST(new Request(url, init)),
-      }),
-    )
-
     const { tools } = await client.listTools()
-    expect(tools.map((tool) => tool.name)).toEqual(['get_background_options', 'preview_backgrounds', 'export_background'])
-  })
-
-  it('escapes unusual host strings safely for HTML', async () => {
-    const host = `bad"><script>alert('x')&</script>.example`
-    expect(escapeHtml(host)).toBe('bad&quot;&gt;&lt;script&gt;alert(&#39;x&#39;)&amp;&lt;/script&gt;.example')
-
-    const request = new Request('http://localhost:3006/api/mcp', {
-      headers: {
-        accept: 'text/html',
-        'x-forwarded-host': host,
-        'x-forwarded-proto': 'https',
-      },
-    })
-    expect(mcpEndpointUrl(request)).toBe(`https://${host}/api/mcp`)
-
-    const html = await (await apiMcpGet(request)).text()
-    expect(html).not.toContain(`<script>alert('x')`)
-    expect(html).toContain(
-      '<code id="mcp-url">https://bad&quot;&gt;&lt;script&gt;alert(&#39;x&#39;)&amp;&lt;/script&gt;.example/api/mcp</code>',
-    )
-    expect(renderLandingPage(`https://${host}/api/mcp`)).toBe(html)
+    expect(tools.map((tool) => tool.name)).toEqual([
+      'get_background_options',
+      'preview_backgrounds',
+      'export_background',
+    ])
   })
 })

@@ -580,8 +580,9 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
     MCP client sequence and compares exported JPEGs with browser editor
     exports.
 - Opening `/mcp` or `/api/mcp` in a browser (`Accept: text/html`,
-  without `text/event-stream`) shows a setup page with that endpoint's
-  URL and a Copy button (`src/mcp/landingPage.ts`, owner 2026-12-06),
+  without `text/event-stream` or `application/json`) shows a dark setup
+  page with the `/mcp` endpoint URL, Cursor setup JSON, Copy buttons,
+  and the three tools (`src/mcp/landingPage.ts`, owner 2026-12-06),
   while non-HTML `GET` and all `POST` requests still go to `mcp-handler`.
 
 ## This is a RASTER tool (owner directive)

@@ -1,65 +1,107 @@
-import { getPublicOrigin } from 'mcp-handler'
+const TOOLS = [
+  {
+    name: 'get_background_options',
+    description: 'Lists the approved color packs, moods, filters, and output sizes.',
+  },
+  {
+    name: 'preview_backgrounds',
+    description:
+      'Generates labeled preview thumbnails, Share links, revision diffs, and contrast checks for a text region.',
+  },
+  {
+    name: 'export_background',
+    description:
+      'Renders the selected Share link at full export resolution and returns a clean JPEG download link.',
+  },
+] as const
 
-export const MCP_PATH = '/mcp'
+const SAFE_HTTP_ORIGIN = /^https?:\/\/[^/\s"'<>]+$/i
 
-const HTML_ESCAPES: Readonly<Record<string, string>> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;',
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
 }
 
-export function escapeHtml(text: string): string {
-  return text.replace(/[&<>"']/g, (char) => HTML_ESCAPES[char])
+function normalizeOrigin(origin: string): string {
+  return origin.trim().replace(/\/+$/, '')
 }
 
-/** True for browser page visits, false for MCP clients asking for JSON or an event stream. */
-export function isBrowserHtmlRequest(request: Request): boolean {
+/**
+ * Returns true only for browser GET requests asking for HTML (not SSE streams,
+ * JSON-RPC clients, or bare curl requests with no Accept header / wildcard only).
+ */
+export function wantsHtmlLandingPage(request: Request): boolean {
+  if (request.method !== 'GET') return false
   const accept = (request.headers.get('accept') ?? '').toLowerCase()
-  return accept.includes('text/html') && !accept.includes('text/event-stream')
+  const htmlIndex = accept.indexOf('text/html')
+  if (htmlIndex < 0) return false
+  if (accept.includes('text/event-stream')) return false
+  const jsonIndex = accept.indexOf('application/json')
+  if (jsonIndex >= 0 && jsonIndex < htmlIndex) return false
+  return true
 }
 
-function mcpPathOf(request: Request): string {
-  try {
-    const pathname = new URL(request.url).pathname.replace(/\/+$/, '')
-    if (pathname === '/api/mcp' || pathname === '/mcp') return pathname
-  } catch {
-    // Fall back to the canonical path when request.url is not a full URL.
-  }
-  return MCP_PATH
-}
+/**
+ * Renders the self-contained dark HTML landing page shown when someone opens
+ * /mcp (or /api/mcp) in a web browser.
+ */
+export function renderMcpLandingHtml(origin: string): string {
+  const cleanOrigin = normalizeOrigin(origin)
+  const endpointUrl = `${cleanOrigin}/mcp`
+  const homeHref = SAFE_HTTP_ORIGIN.test(cleanOrigin) ? `${cleanOrigin}/` : '/'
+  const cursorConfig = JSON.stringify(
+    {
+      mcpServers: {
+        'mbs-backgrounds': {
+          url: endpointUrl,
+        },
+      },
+    },
+    null,
+    2,
+  )
 
-/** The public MCP URL (`/mcp` or `/api/mcp`) for this request, using the same forwarded-host rules as the MCP tools. */
-export function mcpEndpointUrl(request: Request): string {
-  const origin = getPublicOrigin(request).replace(/\/+$/, '')
-  return `${origin}${mcpPathOf(request)}`
-}
+  const escapedEndpointUrl = escapeHtml(endpointUrl)
+  const escapedCursorConfig = escapeHtml(cursorConfig)
+  const escapedHomeHref = escapeHtml(homeHref)
 
-/** Self-contained setup page shown when someone opens `/mcp` or `/api/mcp` in a browser. */
-export function renderLandingPage(mcpUrl: string): string {
-  const escapedUrl = escapeHtml(mcpUrl)
+  const toolRows = TOOLS.map(
+    (tool) => `          <li class="tool-row">
+            <code class="tool-name">${escapeHtml(tool.name)}</code>
+            <p class="tool-desc">${escapeHtml(tool.description)}</p>
+          </li>`,
+  ).join('\n')
+
   return `<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="dark" />
-  <title>MBS Background Tool</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MBS Background Tool — MCP Server</title>
   <style>
     :root {
       color-scheme: dark;
       --chrome-0: #0d0e10;
       --chrome-1: #15161a;
       --chrome-2: #1c1e23;
+      --chrome-hover: #24272d;
+      --line: #353942;
+      --line-subtle: #262930;
+      --line-strong: #626772;
       --text: #f2f0eb;
       --text-dim: #a1a3aa;
-      --dial-surface: rgba(255, 255, 255, 0.08);
-      --dial-surface-hover: rgba(255, 255, 255, 0.14);
-      --dial-surface-active: rgba(255, 255, 255, 0.18);
-      --dial-border: rgba(255, 255, 255, 0.1);
-      --dial-border-hover: rgba(255, 255, 255, 0.16);
-      --dial-radius: 8px;
+      --text-faint: #858891;
+      --accent: #0064e0;
+      --accent-hover: #1474eb;
+      --accent-active: #0054bd;
+      --radius-md: 6px;
+      --radius-lg: 10px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
     }
 
     * {
@@ -74,17 +116,18 @@ export function renderLandingPage(mcpUrl: string): string {
     }
 
     body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
       min-height: 100dvh;
-      display: grid;
-      place-items: center;
-      padding: 24px;
+      padding: 40px 24px;
       background: var(--chrome-0);
       color: var(--text);
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
-      font-size: 14px;
+      font-family: var(--font-sans);
+      font-size: 13px;
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
     }
 
     ::selection {
@@ -92,279 +135,372 @@ export function renderLandingPage(mcpUrl: string): string {
       color: var(--chrome-0);
     }
 
-    .card {
+    .page {
       width: 100%;
-      max-width: 520px;
-      padding: 28px;
-      background: var(--chrome-1);
-      border: 1px solid var(--dial-border);
-      border-radius: 12px;
+      max-width: 640px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .header {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 4px;
     }
 
     h1 {
-      font-size: 18px;
+      font-size: 20px;
       font-weight: 600;
-      letter-spacing: -0.015em;
       line-height: 1.3;
+      letter-spacing: -0.015em;
       color: var(--text);
     }
 
     .lead {
-      margin-top: 8px;
       font-size: 14px;
-      line-height: 1.5;
+      line-height: 1.55;
       color: var(--text-dim);
     }
 
-    .address-row {
-      margin-top: 20px;
+    .card {
+      background: var(--chrome-1);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .card-title-group {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+
+    h2 {
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.35;
+      color: var(--text);
+    }
+
+    .path-hint {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-faint);
+    }
+
+    .endpoint-row {
       display: flex;
       align-items: stretch;
       gap: 8px;
     }
 
-    .address-box {
+    .endpoint-box {
       flex: 1;
       min-width: 0;
-      min-height: 40px;
       display: flex;
       align-items: center;
-      padding: 0 12px;
-      background: var(--chrome-0);
-      border: 1px solid var(--dial-border);
-      border-radius: var(--dial-radius);
+      min-height: 36px;
+      padding: 8px 12px;
+      background: var(--chrome-2);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
       overflow-x: auto;
-      scrollbar-width: thin;
     }
 
-    .address-box code {
-      font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    .endpoint-box code {
+      font-family: var(--font-mono);
       font-size: 13px;
       line-height: 1.4;
-      color: rgba(255, 255, 255, 0.92);
+      color: var(--text);
       white-space: nowrap;
-      user-select: all;
-      -webkit-user-select: all;
     }
 
-    .copy-button {
-      flex: none;
-      min-width: 82px;
-      height: 40px;
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 36px;
       padding: 0 14px;
-      border: 1px solid var(--dial-border);
-      border-radius: var(--dial-radius);
-      background: var(--dial-surface);
-      color: var(--text);
-      font: inherit;
+      border-radius: var(--radius-md);
+      font-family: inherit;
       font-size: 13px;
       font-weight: 500;
+      line-height: 1;
+      text-decoration: none;
+      white-space: nowrap;
       cursor: pointer;
-      outline: 2px solid transparent;
+      transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+
+    .btn:focus-visible {
+      outline: 2px solid var(--accent);
       outline-offset: 2px;
-      transition: background 120ms ease, border-color 120ms ease;
     }
 
-    .copy-button:hover {
-      background: var(--dial-surface-hover);
-      border-color: var(--dial-border-hover);
+    .btn-primary {
+      min-width: 96px;
+      background: var(--accent);
+      border: 1px solid var(--accent);
+      color: #ffffff;
     }
 
-    .copy-button:active,
-    .copy-button[data-copied='true'] {
-      background: var(--dial-surface-active);
-      border-color: var(--dial-border-hover);
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
     }
 
-    .copy-button:focus-visible {
-      outline-color: var(--text);
+    .btn-primary:active {
+      background: var(--accent-active);
+      border-color: var(--accent-active);
+    }
+
+    .btn-secondary {
+      background: var(--chrome-2);
+      border: 1px solid var(--line);
+      color: var(--text);
+    }
+
+    .btn-secondary:hover {
+      background: var(--chrome-hover);
+      border-color: var(--line-strong);
+    }
+
+    .btn-secondary[data-copied="true"] {
+      border-color: var(--accent);
+    }
+
+    .btn-sm {
+      height: 28px;
+      min-width: 88px;
+      padding: 0 10px;
+      font-size: 12px;
+    }
+
+    .code-block {
+      margin: 0;
+      padding: 12px 14px;
+      background: var(--chrome-0);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      overflow-x: auto;
+    }
+
+    .code-block code {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--text);
+      white-space: pre;
+    }
+
+    .tools-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .tool-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding: 11px 0;
+      border-top: 1px solid var(--line-subtle);
+    }
+
+    .tool-row:first-child {
+      padding-top: 2px;
+      border-top: none;
+    }
+
+    .tool-row:last-child {
+      padding-bottom: 2px;
+    }
+
+    .tool-name {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .tool-desc {
+      font-size: 13px;
+      line-height: 1.45;
+      color: var(--text-dim);
     }
 
     .footer {
-      margin-top: 20px;
-      padding-top: 16px;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex;
+      align-items: center;
+      padding-top: 4px;
     }
 
-    .tool-link {
-      display: inline-block;
-      border-radius: 4px;
-      color: var(--text-dim);
-      font-size: 13px;
-      font-weight: 500;
-      text-decoration: underline;
-      text-decoration-color: rgba(255, 255, 255, 0.24);
-      text-underline-offset: 3px;
-      outline: 2px solid transparent;
-      outline-offset: 3px;
-      transition: color 120ms ease, text-decoration-color 120ms ease;
+    .arrow-icon {
+      width: 14px;
+      height: 14px;
+      flex: none;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
 
-    .tool-link:hover {
-      color: var(--text);
-      text-decoration-color: currentColor;
-    }
-
-    .tool-link:focus-visible {
-      color: var(--text);
-      outline-color: var(--text);
-    }
-
-    .sr-only {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip: rect(0, 0, 0, 0);
-      white-space: nowrap;
-      border: 0;
-    }
-
-    @media (max-width: 480px) {
+    @media (max-width: 520px) {
       body {
-        padding: 16px;
+        justify-content: flex-start;
+        padding: 24px 16px 32px;
       }
 
       .card {
-        padding: 20px;
+        padding: 14px;
       }
 
-      .address-row {
+      .endpoint-row {
         flex-direction: column;
       }
 
-      .copy-button {
+      .btn-primary {
+        width: 100%;
+      }
+
+      .footer .btn {
         width: 100%;
       }
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .copy-button,
-      .tool-link {
+      .btn {
         transition: none;
       }
     }
   </style>
 </head>
 <body>
-  <main class="card">
-    <h1>MBS Background Tool</h1>
-    <p class="lead">Copy and paste this address into your agent to get started.</p>
-    <div class="address-row">
-      <div class="address-box"><code id="mcp-url">${escapedUrl}</code></div>
-      <button type="button" id="copy-button" class="copy-button">Copy</button>
-    </div>
-    <span id="copy-status" class="sr-only" role="status" aria-live="polite"></span>
-    <div class="footer">
-      <a class="tool-link" href="/">Open the background tool</a>
-    </div>
+  <main class="page">
+    <header class="header">
+      <h1>MBS Background Tool — MCP Server</h1>
+      <p class="lead">Add this URL to an MCP-compatible client (such as Cursor or Claude) to generate background previews, check typography contrast, and export 4K JPEGs.</p>
+    </header>
+
+    <section class="card" aria-labelledby="endpoint-heading">
+      <div class="card-head">
+        <h2 id="endpoint-heading">Endpoint URL</h2>
+      </div>
+      <div class="endpoint-row">
+        <div class="endpoint-box"><code id="mcp-url">${escapedEndpointUrl}</code></div>
+        <button type="button" class="btn btn-primary" data-copy-target="mcp-url" data-label="Copy URL">Copy URL</button>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="cursor-heading">
+      <div class="card-head">
+        <div class="card-title-group">
+          <h2 id="cursor-heading">Cursor setup</h2>
+          <code class="path-hint">~/.cursor/mcp.json</code>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" data-copy-target="cursor-config" data-label="Copy JSON">Copy JSON</button>
+      </div>
+      <pre class="code-block"><code id="cursor-config">${escapedCursorConfig}</code></pre>
+    </section>
+
+    <section class="card" aria-labelledby="tools-heading">
+      <div class="card-head">
+        <h2 id="tools-heading">Available tools</h2>
+      </div>
+      <ul class="tools-list">
+${toolRows}
+      </ul>
+    </section>
+
+    <footer class="footer">
+      <a class="btn btn-secondary" href="${escapedHomeHref}">
+        <span>Open the background tool</span>
+        <svg class="arrow-icon" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M3.5 8h9M8.5 4l4 4-4 4"></path>
+        </svg>
+      </a>
+    </footer>
   </main>
+
   <script>
     (function () {
-      var button = document.getElementById('copy-button');
-      var urlEl = document.getElementById('mcp-url');
-      var statusEl = document.getElementById('copy-status');
-      if (!button || !urlEl) return;
-
-      var timer = null;
+      var timers = new WeakMap();
 
       function fallbackCopy(text) {
-        var field = document.createElement('textarea');
-        field.value = text;
-        field.readOnly = true;
-        field.style.position = 'fixed';
-        field.style.top = '0';
-        field.style.left = '0';
-        field.style.opacity = '0';
-        field.style.pointerEvents = 'none';
-        var focused = document.activeElement;
-        document.body.appendChild(field);
+        var area = document.createElement('textarea');
+        area.value = text;
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        area.style.pointerEvents = 'none';
+        document.body.appendChild(area);
+        area.select();
         var ok = false;
         try {
-          field.focus();
-          field.select();
           ok = document.execCommand('copy');
         } catch (e) {
           ok = false;
-        } finally {
-          document.body.removeChild(field);
-          if (focused && typeof focused.focus === 'function') {
-            try {
-              focused.focus({ preventScroll: true });
-            } catch (e) {
-              focused.focus();
-            }
-          }
         }
+        document.body.removeChild(area);
         return ok;
       }
 
-      function selectUrl() {
-        if (!window.getSelection || !document.createRange) return;
-        var range = document.createRange();
-        range.selectNodeContents(urlEl);
-        var selection = window.getSelection();
-        if (!selection) return;
-        selection.removeAllRanges();
-        selection.addRange(range);
-      }
-
-      function setFeedback(label, copied) {
-        clearTimeout(timer);
-        button.textContent = label;
-        if (copied) {
-          button.setAttribute('data-copied', 'true');
-        } else {
-          button.removeAttribute('data-copied');
-        }
-        if (statusEl) statusEl.textContent = label;
-        timer = setTimeout(function () {
-          button.textContent = 'Copy';
-          button.removeAttribute('data-copied');
-          if (statusEl) statusEl.textContent = '';
-        }, 1800);
-      }
-
-      button.addEventListener('click', function () {
-        var text = urlEl.textContent || '';
+      function copyText(text) {
         if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-          navigator.clipboard.writeText(text).then(
-            function () {
-              setFeedback('Copied', true);
-            },
-            function () {
-              if (fallbackCopy(text)) {
-                setFeedback('Copied', true);
-              } else {
-                selectUrl();
-                setFeedback("Couldn't copy", false);
-              }
-            }
+          return navigator.clipboard.writeText(text).then(
+            function () { return true; },
+            function () { return fallbackCopy(text); }
           );
-          return;
         }
-        if (fallbackCopy(text)) {
-          setFeedback('Copied', true);
-        } else {
-          selectUrl();
-          setFeedback("Couldn't copy", false);
-        }
-      });
+        return Promise.resolve(fallbackCopy(text));
+      }
+
+      function setButtonFeedback(button, ok) {
+        var prior = timers.get(button);
+        if (prior) clearTimeout(prior);
+        var original = button.getAttribute('data-label') || button.textContent;
+        button.textContent = ok ? 'Copied' : 'Copy failed';
+        button.setAttribute('data-copied', ok ? 'true' : 'false');
+        var timer = setTimeout(function () {
+          button.textContent = original;
+          button.removeAttribute('data-copied');
+          timers.delete(button);
+        }, 1800);
+        timers.set(button, timer);
+      }
+
+      var buttons = document.querySelectorAll('[data-copy-target]');
+      for (var i = 0; i < buttons.length; i++) {
+        (function (button) {
+          button.addEventListener('click', function () {
+            var targetId = button.getAttribute('data-copy-target');
+            var target = targetId ? document.getElementById(targetId) : null;
+            var text = target ? (target.textContent || '') : '';
+            copyText(text).then(function (ok) {
+              setButtonFeedback(button, ok);
+            });
+          });
+        })(buttons[i]);
+      }
     })();
   </script>
 </body>
-</html>`
-}
-
-export function landingPageResponse(request: Request): Response {
-  return new Response(renderLandingPage(mcpEndpointUrl(request)), {
-    status: 200,
-    headers: {
-      'content-type': 'text/html; charset=utf-8',
-      'cache-control': 'no-store',
-      vary: 'Accept',
-    },
-  })
+</html>
+`
 }
