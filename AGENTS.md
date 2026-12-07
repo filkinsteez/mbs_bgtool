@@ -451,13 +451,14 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
   the line grows fast at first, since the picture changes only once its
   end is past about 0.6 of the frame from the light (`src/tool/motion.ts`,
   `src/tool/motionPace.ts`, `src/tool/motionTimeline.ts`).
-  - Motion is hidden since 2026-12-01 (owner, 3:53 PM: "lets hid the
-    motion for now"): the timeline, the path it draws and Export video
-    don't show, the pre-pass doesn't run, and the Share toast is back
-    between the preview and the history. The code stays, and
-    `SHOW_MOTION` in `src/tool/motion.ts` turns it all back on. Don't
-    show motion again unless the owner asks. The points below describe
-    motion as it is when shown.
+  - Motion is on in the live tool again since 2026-12-06 6:07 PM (owner:
+    "yeah turn on"), with the timeline as it is now, across the preview
+    with the play and pause button alone, and Contour's path rising from
+    the edge (`SHOW_MOTION` in `src/tool/motion.ts` is true). It was
+    hidden from 2026-12-01 (owner, 3:53 PM: "lets hid the motion for
+    now"); with `SHOW_MOTION` false the timeline, the path it draws and
+    Export video don't show, the pre-pass doesn't run, and the Share toast
+    is back between the preview and the history.
   - The timeline is one row directly under the image, above the history,
     across the preview's width within the stage's 32 px margin, whatever
     the image's shape (`src/tool/Timeline.tsx`, `src/styles/timeline.css`;
