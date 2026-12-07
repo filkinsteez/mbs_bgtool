@@ -545,6 +545,10 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
   Pushes to `staging` make preview deployments behind the Vercel login,
   which MCP clients can't get through (GitHub's deployment records,
   2026-12-03).
+- Opening `/api/mcp` in a browser (`Accept: text/html`, without
+  `text/event-stream`) shows a setup page with the endpoint URL and a
+  Copy button (`src/mcp/landingPage.ts`, owner 2026-12-06), while MCP
+  clients still talk to `mcp-handler`.
 
 ## This is a RASTER tool (owner directive)
 
