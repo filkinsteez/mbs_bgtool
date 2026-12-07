@@ -284,9 +284,9 @@ try {
   const track = page.locator('.tool-timeline-track')
   /** The play button's name: "Play" or "Pause". */
   const playName = () => page.locator('.tool-timeline-play').getAttribute('aria-label')
-  /** The playhead's time to a tenth of a second, and the time beside the track. */
+  /** The playhead's time to a tenth of a second, and as the track gives it to screen readers ("1.2 s"). */
   const timeNow = async () => Number(await track.getAttribute('aria-valuenow'))
-  const timeText = () => page.locator('.tool-timeline-time').textContent()
+  const timeText = () => track.getAttribute('aria-valuetext')
   /** The path the preview draws now, the ring on it, and whether it shows. */
   const pathNow = () =>
     page.evaluate(() => {
@@ -465,13 +465,13 @@ try {
     await open(c.query)
     if (index === 0) {
       await page.screenshot({ path: path.join(outDir, '1-timeline-idle.png'), scale: 'css' })
-      check('Idle at the end: the time reads 5.0 s / 5.0 s and no path shows', (await timeText()) === '5.0 s / 5.0 s' && !(await pathNow()).shown, await timeText())
+      check('Idle at the end: the playhead reads 5.0 s and no path shows', (await timeText()) === '5.0 s' && !(await pathNow()).shown, await timeText())
     }
     const timing = await timePlay()
     check(`${c.name}: Play from the end runs the playhead for about 5 s`, timing.run > 4.8 && timing.run < 5.6, `${timing.run} s`)
     check(`${c.name}: the light's line grows along the path for about 4 s`, timing.growth > 3.8 && timing.growth < 4.6, `${timing.growth} s`)
     check(`${c.name}: the line starts at 5% of the path`, Math.abs(timing.start - 0.05) < 0.003, String(timing.start))
-    check(`${c.name}: at the end the path hides and the time reads 5.0 s`, !timing.pathAfter && timing.endTime === '5.0 s / 5.0 s', timing.endTime)
+    check(`${c.name}: at the end the path hides and the time reads 5.0 s`, !timing.pathAfter && timing.endTime === '5.0 s', timing.endTime)
     check(`${c.name}: the link keeps its line`, (await query()).from === new URLSearchParams(c.query).get('from'))
     console.log(`${c.name}: pre-pass ${timing.wait} s, playhead ${timing.run} s, growth ${timing.growth} s, ${timing.previewFps} preview frames a second (${timing.smallerFrames} of ${timing.frames} smaller), line at ${JSON.stringify(timing.at)}`)
     const entry = { name: c.name, query: c.query, timing }
@@ -560,14 +560,14 @@ try {
     keptLine && drawnPath.shown && drawnPath.path.every((v, i) => Math.abs(v - keptLine[i]) < 1e-6),
     `${kept.from} to ${kept.to}`,
   )
-  check("Home puts the playhead at 0 s, where the light's line is 5% of the path", (await timeText()) === '0.0 s / 5.0 s' && Math.abs(shareOf(drawnPath) - 0.05) < 0.003, `${await timeText()}, ${round(shareOf(drawnPath), 3)}`)
+  check("Home puts the playhead at 0 s, where the light's line is 5% of the path", (await timeText()) === '0.0 s' && Math.abs(shareOf(drawnPath) - 0.05) < 0.003, `${await timeText()}, ${round(shareOf(drawnPath), 3)}`)
   await page.keyboard.press('Shift+ArrowRight')
   await page.keyboard.press('ArrowRight')
   await sleep(150)
   const afterKeys = await timeText()
   await page.keyboard.press('End')
   await sleep(250)
-  check('Shift+Right steps 1 s, Right 0.1 s, and End goes to the end, where the path hides', afterKeys === '1.1 s / 5.0 s' && (await timeText()) === '5.0 s / 5.0 s' && !(await pathNow()).shown, afterKeys)
+  check('Shift+Right steps 1 s, Right 0.1 s, and End goes to the end, where the path hides', afterKeys === '1.1 s' && (await timeText()) === '5.0 s' && !(await pathNow()).shown, afterKeys)
 
   await pressPlay()
   await sleep(250)
@@ -604,7 +604,7 @@ try {
   const dragged = await query()
   check(
     'A new drag on the preview puts the playhead at the end, and the drawn line is the new path',
-    whileDragging === '5.0 s / 5.0 s' && (await timeText()) === '5.0 s / 5.0 s' && !(await pathNow()).shown && dragged.from === '0.3,0.8' && dragged.to === '0.7,0.2',
+    whileDragging === '5.0 s' && (await timeText()) === '5.0 s' && !(await pathNow()).shown && dragged.from === '0.3,0.8' && dragged.to === '0.7,0.2',
     `${whileDragging}; ${dragged.from} to ${dragged.to}`,
   )
   await putPlayhead(1)
@@ -618,7 +618,7 @@ try {
   const shuffled = await query()
   check(
     'Shuffle puts the playhead at the end and keeps the path',
-    (await timeText()) === '5.0 s / 5.0 s' && shuffled.seed !== seedBefore && shuffled.from === '0.3,0.8' && shuffled.to === '0.7,0.2',
+    (await timeText()) === '5.0 s' && shuffled.seed !== seedBefore && shuffled.from === '0.3,0.8' && shuffled.to === '0.7,0.2',
     `seed ${seedBefore} to ${shuffled.seed}; ${shuffled.from} to ${shuffled.to}`,
   )
 
@@ -628,14 +628,14 @@ try {
   const packed = await query()
   check(
     'A new pack puts the playhead at the end and keeps the path',
-    (await timeText()) === '5.0 s / 5.0 s' && packed.pack === 'elemental' && packed.from === '0.3,0.8' && packed.to === '0.7,0.2',
+    (await timeText()) === '5.0 s' && packed.pack === 'elemental' && packed.from === '0.3,0.8' && packed.to === '0.7,0.2',
     `${packed.pack}; ${packed.from} to ${packed.to}`,
   )
 
   await putPlayhead(2)
   await page.keyboard.press('ControlOrMeta+z')
   await sleep(600)
-  check('A step back through the history (Cmd+Z) puts the playhead at the end', (await timeText()) === '5.0 s / 5.0 s' && (await query()).pack === 'bold', `${await timeText()}, ${(await query()).pack}`)
+  check('A step back through the history (Cmd+Z) puts the playhead at the end', (await timeText()) === '5.0 s' && (await query()).pack === 'bold', `${await timeText()}, ${(await query()).pack}`)
 
   await putPlayhead(2)
   await page.getByRole('radio', { name: 'Contour', exact: true }).click()
@@ -643,7 +643,7 @@ try {
   const moved = await query()
   check(
     "A new mood puts the playhead at the end; a mood change still clears a dragged line, as before, so the path is the new mood's default line",
-    (await timeText()) === '5.0 s / 5.0 s' && moved.mood === 'contour' && !moved.from,
+    (await timeText()) === '5.0 s' && moved.mood === 'contour' && !moved.from,
     `${moved.mood}; line ${moved.from ? `${moved.from} to ${moved.to}` : 'cleared'}`,
   )
 

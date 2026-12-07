@@ -42,16 +42,70 @@ export function evenPace(start: number): Pace {
   return { shares: [start, 1], done: [0, 1] }
 }
 
-/** The share of the full line at an eased progress (0..1). */
+/** Monotone cubic Hermite (Fritsch-Carlson) slopes per knot so `shareAt` has smooth velocity without overshooting. */
+const slopesCache = new WeakMap<Pace, number[]>()
+
+function paceSlopes(pace: Pace): number[] {
+  const cached = slopesCache.get(pace)
+  if (cached) return cached
+  const { shares, done } = pace
+  const n = shares.length
+  const m = new Array<number>(n).fill(0)
+  if (n >= 2) {
+    const h = new Array<number>(n - 1)
+    const d = new Array<number>(n - 1)
+    for (let k = 0; k < n - 1; k++) {
+      h[k] = done[k + 1] - done[k]
+      d[k] = h[k] > 0 ? (shares[k + 1] - shares[k]) / h[k] : 0
+    }
+    if (n === 2) {
+      m[0] = d[0]
+      m[1] = d[0]
+    } else {
+      for (let k = 1; k < n - 1; k++) {
+        if (d[k - 1] <= 0 || d[k] <= 0) m[k] = 0
+        else {
+          const w1 = 2 * h[k] + h[k - 1]
+          const w2 = h[k] + 2 * h[k - 1]
+          m[k] = (w1 + w2) / (w1 / d[k - 1] + w2 / d[k])
+        }
+      }
+      const endSlope = (h0: number, h1: number, d0: number, d1: number) => {
+        if (d0 <= 0) return 0
+        const s = ((2 * h0 + h1) * d0 - h0 * d1) / Math.max(h0 + h1, 1e-12)
+        return Math.min(3 * d0, Math.max(0, s))
+      }
+      m[0] = endSlope(h[0], h[1], d[0], d[1])
+      m[n - 1] = endSlope(h[n - 2], h[n - 3], d[n - 2], d[n - 3])
+    }
+  }
+  slopesCache.set(pace, m)
+  return m
+}
+
+/** The share of the full line at an eased progress (0..1), using monotone cubic interpolation across the measured knots. */
 export function shareAt(pace: Pace, eased: number): number {
   const { shares, done } = pace
   const last = shares.length - 1
-  const target = Math.min(1, Math.max(0, eased)) * done[last]
+  if (last <= 0) return shares[0] ?? 1
+  if (eased <= 0) return shares[0]
+  if (eased >= 1) return shares[last]
+  const target = eased * done[last]
   let i = 0
   while (i < last - 1 && done[i + 1] < target) i++
   const span = done[i + 1] - done[i]
-  const t = span > 0 ? Math.min(1, Math.max(0, (target - done[i]) / span)) : 0
-  return shares[i] + t * (shares[i + 1] - shares[i])
+  if (span <= 0) return shares[i]
+  const t = Math.min(1, Math.max(0, (target - done[i]) / span))
+  if (last === 1) return shares[0] + t * (shares[1] - shares[0])
+  const slopes = paceSlopes(pace)
+  const t2 = t * t
+  const t3 = t2 * t
+  const value =
+    (2 * t3 - 3 * t2 + 1) * shares[i] +
+    (t3 - 2 * t2 + t) * span * slopes[i] +
+    (-2 * t3 + 3 * t2) * shares[i + 1] +
+    (t3 - t2) * span * slopes[i + 1]
+  return Math.min(shares[i + 1], Math.max(shares[i], value))
 }
 
 /** The pre-pass's frame size: PACE_SIDE px on the long side in the frame's shape. */
@@ -121,6 +175,23 @@ export function throwIfAborted(signal: AbortSignal | undefined): void {
   if (signal?.aborted) throw signal.reason ?? new DOMException('Stopped', 'AbortError')
 }
 
+/** Smooths measured step changes lightly (two [0.25, 0.5, 0.25] passes) so 8-bit quantization noise in the 160 px pre-pass doesn't put kinks in the pace. */
+function smoothChanges(changes: readonly number[]): number[] {
+  if (changes.length < 2) return [...changes]
+  let cur = [...changes]
+  for (let pass = 0; pass < 2; pass++) {
+    const next = new Array<number>(cur.length)
+    for (let i = 0; i < cur.length; i++) {
+      const a = cur[Math.max(0, i - 1)]
+      const b = cur[i]
+      const c = cur[Math.min(cur.length - 1, i + 1)]
+      next[i] = 0.25 * a + 0.5 * b + 0.25 * c
+    }
+    cur = next
+  }
+  return cur
+}
+
 /** Draws the line at each of the pre-pass's lengths and measures the change between neighbours. */
 export async function measurePace(request: PaceRequest, draw: DrawPixels, options: PaceOptions = {}): Promise<Pace> {
   const { width, height } = paceSize(request.aspect)
@@ -135,7 +206,7 @@ export async function measurePace(request: PaceRequest, draw: DrawPixels, option
     previous = thumb
     options.onProgress?.((i + 1) / shares.length)
   }
-  return paceFrom(shares, changes)
+  return paceFrom(shares, smoothChanges(changes))
 }
 
 /** Paces kept, so the timeline on a path it has had before, and Export video after it, don't draw the pre-pass again. */
@@ -188,7 +259,7 @@ export function drawPixelsWith(renderer: LightRenderer, signal?: AbortSignal): D
       await nextTask()
       sliceStart = performance.now()
     }
-    await renderWhenReady(renderer, scene, { width, height, aspect, supersample: 1 }, signal)
+    await renderWhenReady(renderer, scene, { width, height, aspect, supersample: 1, dither: false }, signal)
     return renderer.readPixels()
   }
 }

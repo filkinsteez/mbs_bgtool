@@ -1,7 +1,7 @@
 /*
- * The timeline under the preview (owner, 2026-11-30): play and pause, the track with its playhead, and the time. The
- * track is drawn like DialKit's sliders, in its dark theme values as the history uses them, since DialKit's variables
- * only exist inside the panel.
+ * The timeline under the preview (owner, 2026-11-30, 2026-12-03 and 2026-12-06), across the stage within its padding:
+ * the play and pause button, a square, then the track with its playhead filling the rest. Both are drawn like DialKit's
+ * controls, in its dark theme values as the history uses them, since DialKit's variables only exist inside the panel.
  */
 .tool-timeline {
   display: flex;
@@ -85,18 +85,6 @@
   background: rgba(255, 255, 255, 0.95);
   transform: translate(-50%, -50%);
   pointer-events: none;
-}
-
-.tool-timeline-time {
-  flex: none;
-  min-width: 84px;
-  color: rgba(255, 255, 255, 0.7);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 16px;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -51,6 +51,19 @@ describe('pace', () => {
   it('needs one change for each two neighbouring lengths', () => {
     expect(() => paceFrom([0.1, 0.5, 1], [0.1])).toThrow()
   })
+
+  it('has a continuous slope across measured knots instead of jumping at step boundaries', () => {
+    const shares = paceLengths(0.05, 12)
+    const pace = paceFrom(shares, [0.01, 0.01, 0.02, 0.06, 0.12, 0.08, 0.05, 0.04, 0.03, 0.02, 0.02, 0.01])
+    const eps = 1e-4
+    const total = pace.done[pace.done.length - 1]
+    for (let k = 1; k < pace.done.length - 1; k++) {
+      const e = pace.done[k] / total
+      const leftSlope = (shareAt(pace, e) - shareAt(pace, e - eps)) / eps
+      const rightSlope = (shareAt(pace, e + eps) - shareAt(pace, e)) / eps
+      expect(Math.abs(rightSlope - leftSlope)).toBeLessThan(0.05 * Math.max(leftSlope, rightSlope, 1))
+    }
+  })
 })
 
 describe('measuring the change', () => {

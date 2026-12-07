@@ -428,8 +428,20 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
   motion?"). The path is the line drawn on the background, the drag line
   that sets the light. While none is drawn it is the mood's default line,
   from the seed's own light along the seed's own way (Sunrise up its sky
-  past the far corner, Contour along its edge toward the side with more
-  of the frame, Rush along its own run). The timeline and Export video
+  past the far corner, Contour straight out from its edge, Rush along its
+  own run). Contour's line starts at the light and runs at right angles
+  to the edge, to the side its glow is on and away from the dark side,
+  0.6 of the short side long, so the light rises from the edge instead
+  of sliding along it (owner, 2026-12-06 9:41 AM, of the line he calls
+  the tangent: "i feel like the tangent line should be more like this so
+  it feels like its rising than parallel across the surface if that
+  makes sense?"). A longer line lit the far sky of a tall frame in a
+  second color. A wash keeps its line along the edge, toward the side
+  with more of the frame: it lights both sides of its edge, and a line
+  out from it lit one side and darkened the other. With the line kept at
+  the end of the timeline, some seeds light less of the edge than their
+  still with no line drawn (seeds 1 and 3 in
+  `artifacts/motion-work/contour-rising.jpg`). The timeline and Export video
   both grow the light's line along the path from 5% of it to the whole
   path in 4 s, eased in and out (cubic-bezier 0.42, 0, 0.58, 1), then
   hold the whole path for 1 s: 5 s in all. The line keeps the path's
@@ -439,24 +451,36 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
   the line grows fast at first, since the picture changes only once its
   end is past about 0.6 of the frame from the light (`src/tool/motion.ts`,
   `src/tool/motionPace.ts`, `src/tool/motionTimeline.ts`).
-  - Motion is hidden since 2026-12-01 (owner, 3:53 PM: "lets hid the
-    motion for now"): the timeline, the path it draws and Export video
-    don't show, the pre-pass doesn't run, and the Share toast is back
-    between the preview and the history. The code stays, and
-    `SHOW_MOTION` in `src/tool/motion.ts` turns it all back on. Don't
-    show motion again unless the owner asks. The points below describe
-    motion as it is when shown.
-  - The timeline is a bar directly under the image, as wide as it and
-    320 px at least, above the history (`src/tool/Timeline.tsx`): a play
-    and pause button, a track drawn like DialKit's sliders whose playhead
-    can be pressed or dragged, and the time ("1.2 s / 5.0 s"). The
-    playhead starts at the end, which is the picture as drawn. Play at
-    the end starts from 0 s, Pause keeps the time and Play goes on from
-    it, and playing stops at the end. Dragging the playhead shows that
-    moment, in the preview's fast frames while it moves and a settled
-    frame after the release. The arrow keys move it 0.1 s (1 s with
-    Shift), Home and End go to the start and the end, and Space plays
-    and pauses. Using the timeline hides the drag hint.
+  - Motion is on in the live tool again since 2026-12-06 6:07 PM (owner:
+    "yeah turn on"), with the timeline as it is now, across the preview
+    with the play and pause button alone, and Contour's path rising from
+    the edge (`SHOW_MOTION` in `src/tool/motion.ts` is true). It was
+    hidden from 2026-12-01 (owner, 3:53 PM: "lets hid the motion for
+    now"); with `SHOW_MOTION` false the timeline, the path it draws and
+    Export video don't show, the pre-pass doesn't run, and the Share toast
+    is back between the preview and the history.
+  - The timeline is one row directly under the image, above the history,
+    across the preview's width within the stage's 32 px margin, whatever
+    the image's shape (`src/tool/Timeline.tsx`, `src/styles/timeline.css`;
+    owner, 2026-12-03 4:38 PM: "it bothers me the timeline doesnt expand
+    the window width. feels kinda clunky to have the duration and play
+    button flanking"). At its left is the play and pause button alone, a
+    28 px square with the track's background and radius, and the track,
+    drawn like DialKit's sliders, fills the rest of the row; its playhead
+    can be pressed or dragged. There is no time readout (owner,
+    2026-12-06 9:40 AM: "i think just play pause button"); the track gives
+    screen readers the time as its value ("1.2 s"). Before that, the play
+    button and the time ("1.2 s / 5.0 s") were one box (owner, 2026-12-03
+    about 4:55 PM: "single row but make the play and timecode feel more
+    like one component. right now it looks like its too separate"), and a
+    layout with the track on a row of its own above them was shown on
+    2026-12-03 and not picked. The playhead starts at the end, which is
+    the picture as drawn. Play at the end starts from 0 s, Pause keeps the
+    time and Play goes on from it, and playing stops at the end. Dragging
+    the playhead shows that moment, in the preview's fast frames while it
+    moves and a settled frame after the release. The arrow keys move it
+    0.1 s (1 s with Shift), Home and End go to the start and the end, and
+    Space plays and pauses. Using the timeline hides the drag hint.
   - While the playhead plays, is dragged or stands before the end, the
     preview draws the path as it draws a dragged line, a dot at its
     start and an arrowhead at its end, with a ring where the light's line
@@ -494,6 +518,14 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
     seconds. On an M4 Pro a 1080p clip takes 7 to 14 s and is 2 to 5 MB
     (10 MB with Grain). Long dark gradients show faint steps once their
     contrast is raised, since 8-bit H.264 smooths away their dither.
+  - Reveal smoothness (owner, 2026-12-06: "animation needs a lot of love.
+    reveal is super jittery"): while drawing a motion frame before the
+    end of the path, the color stage anchors its color placement and
+    orientation to the full-path end frame (`anchorDrag` in
+    `src/tool/toolScene.ts`, `src/light/color/stage.ts`,
+    `src/light/color/stageCarry.ts`), and `motionPace.ts` uses monotone
+    cubic Hermite interpolation between pre-pass knots so speed changes
+    smoothly instead of stepping.
   - `scripts/light/motion-check.mjs` drives the timeline and Export video
     in Chrome and checks them; it needs `SHOW_MOTION` on.
 - Brief: `docs/light/BRIEF.md`. Roadmap: `docs/light/ROADMAP.md`.
@@ -547,6 +579,10 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
   - `scripts/mcp/verify.mjs` (`npm run mcp:verify`) runs the end-to-end
     MCP client sequence and compares exported JPEGs with browser editor
     exports.
+- Opening `/mcp` or `/api/mcp` in a browser (`Accept: text/html`,
+  without `text/event-stream`) shows a setup page with that endpoint's
+  URL and a Copy button (`src/mcp/landingPage.ts`, owner 2026-12-06),
+  while non-HTML `GET` and all `POST` requests still go to `mcp-handler`.
 
 ## This is a RASTER tool (owner directive)
 

@@ -28,9 +28,11 @@ export function lightScene(picks: ScenePicks, drag?: LightDrag): Scene {
 
 /**
  * The picture for a line: every pack draws one design, and the color stage gives it the pack's colors, the mix and in
- * light mode its ground (always on, owner 2026-11-11).
+ * light mode its ground (always on, owner 2026-11-11). While drawing a motion frame before the end of `anchorDrag`,
+ * the stage keeps its color placement or orientation from `anchorDrag` so colors never flip or jump as the light grows.
  */
-export function toolScene(picks: ScenePicks, drag?: LightDrag): Scene {
+export function toolScene(picks: ScenePicks, drag?: LightDrag, anchorDrag?: LightDrag): Scene {
   const { filter, strength, asymmetrical } = picks
-  return withFilter(withColorMix(lightScene(picks, drag), getPack(picks.pack), { shares: picks.shares }, picks.ground), { filter, strength, asymmetrical })
+  const anchor = anchorDrag && anchorDrag !== drag ? lightScene(picks, anchorDrag).params : undefined
+  return withFilter(withColorMix(lightScene(picks, drag), getPack(picks.pack), { shares: picks.shares }, picks.ground, anchor), { filter, strength, asymmetrical })
 }

@@ -44,4 +44,13 @@ describe('the tool scene', () => {
     expect(picksAspect({ frame: FORMAT_SIZES['iphone-16'] })).toBeCloseTo(393 / 852, 12)
     expect(picksAspect({ frame: { width: 1200, height: 628 } })).toBeCloseTo(1200 / 628, 12)
   })
+
+  it('attaches end-of-path anchor params only while a motion line is shorter than the path', () => {
+    const primary = getPack('primary')
+    const picks: ScenePicks = { look: MOOD_LOOKS.contour, pack: 'primary', seed: 1, frame: FORMAT_SIZES['16:9'], shares: defaultMix(primary).shares, filter: 'none', strength: 0.5, asymmetrical: true, ground: 0 }
+    const partial: LightDrag = { from: drag.from, to: [0.5, 0.45] }
+    expect(toolScene(picks, partial, drag).colorMix?.anchor).toEqual(lightScene(picks, drag).params)
+    expect(toolScene(picks, drag, drag).colorMix?.anchor).toBeUndefined()
+    expect(toolScene(picks, drag).colorMix?.anchor).toBeUndefined()
+  })
 })

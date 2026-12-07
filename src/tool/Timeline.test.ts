@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { Scene } from '@/light'
-import { Preview } from './Preview'
+import { belowWidth, Preview } from './Preview'
 import { PAUSE_LABEL, PLAY_LABEL, Timeline } from './Timeline'
 
 const noop = () => {}
@@ -10,7 +10,7 @@ const timeline = (time: number, playing: boolean) =>
   renderToStaticMarkup(createElement(Timeline, { time, playing, onToggle: noop, onScrub: noop, onSeek: noop, onPrepare: noop }))
 
 describe('the timeline bar', () => {
-  it('has Play, the track with its playhead, and the time, with no other words', () => {
+  it('has Play and the track with its playhead, with no words; the track gives screen readers the time', () => {
     const html = timeline(5, false)
     expect(html).toContain(`aria-label="${PLAY_LABEL}"`)
     expect(html).toContain('role="slider"')
@@ -18,8 +18,14 @@ describe('the timeline bar', () => {
     expect(html).toContain('aria-valuemax="5"')
     expect(html).toContain('aria-valuenow="5"')
     expect(html).toContain('aria-valuetext="5.0 s"')
-    expect(html).toContain('>5.0 s / 5.0 s<')
-    expect(html.replace(/<[^>]+>/g, ' ').trim().split(/\s+/)).toEqual(['5.0', 's', '/', '5.0', 's'])
+    expect(html.replace(/<[^>]+>/g, '').trim()).toBe('')
+  })
+
+  it('has only the icon in the play button, and the track after it', () => {
+    const html = timeline(2, false)
+    const button = html.match(/<button[^>]*class="tool-timeline-play"[^>]*>([\s\S]*?)<\/button>/)
+    expect(button?.[1]).toMatch(/^<svg[^>]*aria-hidden="true"[^>]*>[\s\S]*<\/svg>$/)
+    expect(html.indexOf('class="tool-timeline-track"')).toBeGreaterThan(html.indexOf('</button>'))
   })
 
   it('reads Pause while it plays', () => {
@@ -27,7 +33,7 @@ describe('the timeline bar', () => {
     expect(html).toContain(`aria-label="${PAUSE_LABEL}"`)
     expect(html).not.toContain(`aria-label="${PLAY_LABEL}"`)
     expect(html).toContain('aria-valuenow="1.2"')
-    expect(html).toContain('>1.2 s / 5.0 s<')
+    expect(html).toContain('aria-valuetext="1.2 s"')
   })
 
   it('puts the playhead along the track by the time', () => {
@@ -71,5 +77,12 @@ describe('the path on the preview', () => {
   it('puts what it is given under the image', () => {
     const html = preview({ below: createElement('span', { id: 'under' }, 'under') })
     expect(html).toMatch(/class="tool-frame"[\s\S]*class="tool-below"[\s\S]*id="under"/)
+  })
+
+  it('spans what goes under the image across the stage within its 32 px padding, whatever the image', () => {
+    expect(belowWidth(1139)).toBe(1075)
+    expect(belowWidth(723)).toBe(659)
+    expect(belowWidth(360)).toBe(320)
+    expect(belowWidth(300)).toBe(300)
   })
 })

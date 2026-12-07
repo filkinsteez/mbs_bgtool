@@ -6,7 +6,7 @@ import { PreviewLoop } from './previewLoop'
 
 const MAX_LONG_SIDE = 2560
 const STAGE_PADDING = 32
-/** What goes under the image (the timeline): its height, the space above it, and its least width beside a narrow image. */
+/** What goes under the image (the timeline): its height, the space above it, and its least width where the stage has room. */
 const BELOW_HEIGHT = 28
 const BELOW_GAP = 10
 const BELOW_MIN_WIDTH = 320
@@ -50,6 +50,11 @@ function fitBox(stage: Box, frame: FrameSize, below: number): Box {
     Math.max(1, stage.height - 2 * STAGE_PADDING - below) / frame.height,
   )
   return { width: Math.max(1, Math.floor(frame.width * scale)), height: Math.max(1, Math.floor(frame.height * scale)) }
+}
+
+/** The width of what goes under the image: across the stage within its padding, whatever the image's shape. */
+export function belowWidth(stageWidth: number): number {
+  return Math.min(stageWidth, Math.max(BELOW_MIN_WIDTH, stageWidth - 2 * STAGE_PADDING))
 }
 
 function renderSize(box: Box, pixelRatio: number): Box {
@@ -130,7 +135,7 @@ export interface PreviewProps {
   path?: LightDrag | null
   /** Where the light's line ends now, marked on the path. */
   pathEnd?: LightPoint | null
-  /** Drawn under the image, as wide as it, with no drag starting on it (the timeline). */
+  /** Drawn under the image, across the stage within its padding, with no drag starting on it (the timeline). */
   below?: ReactNode
 }
 
@@ -336,7 +341,7 @@ export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, o
 
   const frameStyle: CSSProperties = box ? { width: box.width, height: box.height } : { visibility: 'hidden' }
   const belowStyle: CSSProperties = {
-    width: Math.max(box?.width ?? 0, BELOW_MIN_WIDTH),
+    width: stage ? belowWidth(stage.width) : BELOW_MIN_WIDTH,
     height: BELOW_HEIGHT,
     marginTop: BELOW_GAP,
     visibility: box ? undefined : 'hidden',

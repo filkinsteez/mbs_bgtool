@@ -1,6 +1,6 @@
 import '@/styles/timeline.css'
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react'
-import { clampTime, secondsLabel, stepTime, TIME_BIG_STEP, TIME_STEP, timeAtPoint, timeLabel, TIMELINE_SECONDS } from './motionTimeline'
+import { clampTime, secondsLabel, stepTime, TIME_BIG_STEP, TIME_STEP, timeAtPoint, TIMELINE_SECONDS } from './motionTimeline'
 import type { ScrubPhase } from './useMotion'
 
 export const PLAY_LABEL = 'Play'
@@ -21,10 +21,10 @@ interface TimelineProps {
 }
 
 /**
- * The timeline under the preview (owner, 2026-11-30): play and pause, the track with its playhead, and the time.
- * Pressing the track puts the playhead there and dragging moves it, at most once per animation frame. The arrow keys
- * move it 0.1 s, or 1 s with Shift or Page Up and Page Down; Home and End go to the start and the end, and Space plays
- * or pauses.
+ * The timeline under the preview (owner, 2026-11-30, 2026-12-03 and 2026-12-06): the play and pause button, and the
+ * track with its playhead, which gives screen readers the time. Pressing the track puts the playhead there and dragging
+ * moves it, at most once per animation frame. The arrow keys move it 0.1 s, or 1 s with Shift or Page Up and Page Down;
+ * Home and End go to the start and the end, and Space plays or pauses.
  */
 export function Timeline({ time, playing, onToggle, onScrub, onSeek, onPrepare }: TimelineProps) {
   const pressRef = useRef<number | null>(null)
@@ -139,9 +139,6 @@ export function Timeline({ time, playing, onToggle, onScrub, onSeek, onPrepare }
         <div className="tool-timeline-fill" style={{ width: reach }} />
         <div className="tool-timeline-playhead" style={{ left: reach }} />
       </div>
-      <span className="tool-timeline-time" aria-hidden="true">
-        {timeLabel(time)}
-      </span>
     </div>
   )
 }

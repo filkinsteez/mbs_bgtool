@@ -236,6 +236,9 @@ export function seedDesign(seed: number) {
 /** Index into MERGED_SHAPES of the seed's shape. */
 export const shapeOfSeed = (seed: number): number => seedDesign(seed).layout
 
+/** Whether the seed's shape is a wash, whose light fills both sides of its edge, so the edge has no dark side. */
+export const washesBothSides = (seed: number): boolean => LAYOUTS[shapeOfSeed(seed)].wash === true
+
 /** The seed that shows `shape` and keeps the seed's own place among the seeds sharing a shape, from 1 to `max`. */
 export function seedWithShape(seed: number, shape: number, max = 100): number {
   const n = SEED_SLOTS.length

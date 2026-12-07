@@ -19,7 +19,7 @@ import { createProfiler, NO_PROFILE } from './profile'
 import { buildRecipeShader, type RecipeShaderMode } from './recipeShader'
 import { recipeContext, resolveScene, type SceneInput } from './resolve'
 import { runScatter, type EngineUniforms } from './scatter'
-import { colorStageNeedsDesign, prepareColorStage, type PreparedColorStage } from '../color/stage'
+import { colorStageNeedsDesign, prepareColorStage, resolveColorStageAnchor, type ColorStageAnchor, type PreparedColorStage } from '../color/stage'
 
 export interface RenderOptions {
   /** Output size in pixels. */
@@ -129,16 +129,61 @@ export function designFrame(aspect: number): { size: [number, number]; inShorts:
  * it from designFrame, with the scattered light drawn for that frame, never from the output: every size of a format
  * (the preview's canvas, an export, a check) then gets the same colors, whichever size was drawn first.
  */
-function prepareStage(gpu: Gpu, program: RecipeProgram, ctx: RecipeContext, settings: ColorMixSettings, engine: EngineUniforms, exposure: number, lens: LensSettings): PreparedColorStage | null {
+function prepareStage(
+  gpu: Gpu,
+  program: RecipeProgram,
+  scene: SceneInput,
+  ctx: RecipeContext,
+  settings: ColorMixSettings,
+  makeEngine: (uniforms: UniformMap) => EngineUniforms,
+  recipeUniforms: UniformMap,
+  exposure: number,
+  lens: LensSettings,
+): PreparedColorStage | null {
   const { size, inShorts } = designFrame(ctx.aspect)
-  const designEngine: EngineUniforms = (w, h, origin, pixel, subsamples) => ({ ...engine(w, h, origin, pixel, subsamples), uFrameAspect: inShorts })
+  const forDesign = (uniforms: UniformMap): EngineUniforms => {
+    const base = makeEngine(uniforms)
+    return (w, h, origin, pixel, subsamples) => ({ ...base(w, h, origin, pixel, subsamples), uFrameAspect: inShorts })
+  }
+  const designEngine = forDesign(recipeUniforms)
   const exposureScale = 2 ** exposure
+  let anchor: ColorStageAnchor | undefined
+  if (settings.anchor) {
+    const anchorResolved = resolveScene(program, { ...scene, params: { ...settings.anchor } })
+    const anchorCtx = recipeContext(anchorResolved, ctx.aspect)
+    const anchorEngine = forDesign(program.uniforms(anchorCtx))
+    const anchorSettings: ColorMixSettings = { pack: settings.pack, shares: settings.shares, ...(settings.ground !== undefined ? { ground: settings.ground } : {}) }
+    if (!colorStageNeedsDesign(program, anchorCtx, exposureScale)) {
+      const resolvedAnchor = resolveColorStageAnchor({ gpu, program, ctx: anchorCtx, settings: anchorSettings, engine: anchorEngine, scatterUniforms: {}, scatterTextures: {}, exposureScale, lens })
+      if (!resolvedAnchor) return null
+      anchor = resolvedAnchor
+    } else {
+      const anchorScatter = runScatter(gpu, program, anchorCtx, size[0], size[1], anchorEngine, NO_PROFILE)
+      try {
+        const resolvedAnchor = resolveColorStageAnchor({
+          gpu,
+          program,
+          ctx: anchorCtx,
+          settings: anchorSettings,
+          engine: anchorEngine,
+          scatterUniforms: anchorScatter.uniforms,
+          scatterTextures: anchorScatter.textures,
+          exposureScale,
+          lens,
+        })
+        if (!resolvedAnchor) return null
+        anchor = resolvedAnchor
+      } finally {
+        anchorScatter.release()
+      }
+    }
+  }
   // A design the stage already keeps is not read again, so it needs no scattered light.
   if (!colorStageNeedsDesign(program, ctx, exposureScale))
-    return prepareColorStage({ gpu, program, ctx, settings, engine: designEngine, scatterUniforms: {}, scatterTextures: {}, exposureScale, lens })
+    return prepareColorStage({ gpu, program, ctx, settings, engine: designEngine, scatterUniforms: {}, scatterTextures: {}, exposureScale, lens, anchor })
   const scatter = runScatter(gpu, program, ctx, size[0], size[1], designEngine, NO_PROFILE)
   try {
-    return prepareColorStage({ gpu, program, ctx, settings, engine: designEngine, scatterUniforms: scatter.uniforms, scatterTextures: scatter.textures, exposureScale, lens })
+    return prepareColorStage({ gpu, program, ctx, settings, engine: designEngine, scatterUniforms: scatter.uniforms, scatterTextures: scatter.textures, exposureScale, lens, anchor })
   } finally {
     scatter.release()
   }
@@ -216,18 +261,21 @@ export class ProgramRenderer {
     const short = Math.min(width, height)
     const frameInShorts = [width / short, height / short]
     let stageUniforms: UniformMap = {}
-    const engine = (w: number, h: number, origin: number[], pixel: number, subsamples: number): UniformMap => ({
-      ...recipeUniforms,
-      uRenderSize: [w, h],
-      uTileOrigin: origin,
-      uFrameAspect: frameInShorts,
-      uPixel: pixel,
-      uSeed: resolved.seed,
-      uSubsamples: subsamples,
-      uHalationStart: halationStart(resolved.lens),
-      uExposureScale: 2 ** resolved.output.exposure,
-      ...stageUniforms,
-    })
+    const makeEngine =
+      (uniforms: UniformMap): EngineUniforms =>
+      (w, h, origin, pixel, subsamples) => ({
+        ...uniforms,
+        uRenderSize: [w, h],
+        uTileOrigin: origin,
+        uFrameAspect: frameInShorts,
+        uPixel: pixel,
+        uSeed: resolved.seed,
+        uSubsamples: subsamples,
+        uHalationStart: halationStart(resolved.lens),
+        uExposureScale: 2 ** resolved.output.exposure,
+        ...stageUniforms,
+      })
+    const engine = makeEngine(recipeUniforms)
 
     const profiler = options.profile ? createProfiler(gpu) : null
     const mark = profiler ?? NO_PROFILE
@@ -235,7 +283,7 @@ export class ProgramRenderer {
     // Scattered light first: blurred copies of the recipe's light that its combine function reads.
     const scatter = runScatter(gpu, program, ctx, renderWidth, renderHeight, engine, mark)
     // The shared color stage (scene.colorMix): recolors the scene radiance before post passes and the lens.
-    const stage = scene.colorMix ? prepareStage(gpu, program, ctx, scene.colorMix, engine, resolved.output.exposure, resolved.lens) : null
+    const stage = scene.colorMix ? prepareStage(gpu, program, scene, ctx, scene.colorMix, makeEngine, recipeUniforms, resolved.output.exposure, resolved.lens) : null
     if (stage) stageUniforms = stage.uniforms
     const recipeTextures = stage ? { ...scatter.textures, ...stage.textures } : scatter.textures
 
