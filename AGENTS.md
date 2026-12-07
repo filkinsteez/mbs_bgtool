@@ -428,8 +428,20 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
   motion?"). The path is the line drawn on the background, the drag line
   that sets the light. While none is drawn it is the mood's default line,
   from the seed's own light along the seed's own way (Sunrise up its sky
-  past the far corner, Contour along its edge toward the side with more
-  of the frame, Rush along its own run). The timeline and Export video
+  past the far corner, Contour straight out from its edge, Rush along its
+  own run). Contour's line starts at the light and runs at right angles
+  to the edge, to the side its glow is on and away from the dark side,
+  0.6 of the short side long, so the light rises from the edge instead
+  of sliding along it (owner, 2026-12-06 9:41 AM, of the line he calls
+  the tangent: "i feel like the tangent line should be more like this so
+  it feels like its rising than parallel across the surface if that
+  makes sense?"). A longer line lit the far sky of a tall frame in a
+  second color. A wash keeps its line along the edge, toward the side
+  with more of the frame: it lights both sides of its edge, and a line
+  out from it lit one side and darkened the other. With the line kept at
+  the end of the timeline, some seeds light less of the edge than their
+  still with no line drawn (seeds 1 and 3 in
+  `artifacts/motion-work/contour-rising.jpg`). The timeline and Export video
   both grow the light's line along the path from 5% of it to the whole
   path in 4 s, eased in and out (cubic-bezier 0.42, 0, 0.58, 1), then
   hold the whole path for 1 s: 5 s in all. The line keeps the path's

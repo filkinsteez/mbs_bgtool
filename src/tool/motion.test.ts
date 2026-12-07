@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { getPack } from '@/light'
 import { COLOR_DESIGN_PACK } from '@/light/color/stage'
+import { washesBothSides } from '@/light/recipes/contour/mergedCompose'
 import { mergedLayout } from '@/light/recipes/sunset/merged'
 import { buildScene, clampDrag, FIXED_CONTROLS, lightPlace, MIN_DRAG_LENGTH, POINT_REACH, toolControls, type LightDrag } from './controls'
 import {
@@ -127,16 +128,32 @@ describe('the default line', () => {
     }
   })
 
-  it("Contour: from the seed's own light", () => {
+  it("Contour: from the seed's own light straight out from its edge, to the side its glow is on (a wash: along its edge), and the light stays near its place under it", () => {
     const design = getPack(COLOR_DESIGN_PACK)
-    for (const seed of seeds) {
-      const aspect = 16 / 9
-      const home = lightPlace(buildScene(MOOD_LOOKS.contour, design, seed, { ...FIXED_CONTROLS.contour }, aspect), aspect)
-      const line = defaultLine(MOOD_LOOKS.contour, seed, aspect)
-      expect(home).not.toBeNull()
-      expect(line.from[0]).toBeCloseTo(home![0], 2)
-      expect(line.from[1]).toBeCloseTo(home![1], 2)
-    }
+    expect(washesBothSides(9) && washesBothSides(18) && !washesBothSides(8)).toBe(true)
+    for (const aspect of formats)
+      for (const seed of [...seeds, 9, 18]) {
+        const name = `seed ${seed} aspect ${aspect.toFixed(2)}`
+        const shorts = aspect >= 1 ? [aspect, 1] : [1, 1 / aspect]
+        const scene = buildScene(MOOD_LOOKS.contour, design, seed, { ...FIXED_CONTROLS.contour }, aspect)
+        const home = lightPlace(scene, aspect)
+        const face = scene.params.faceDir as number[]
+        const line = defaultLine(MOOD_LOOKS.contour, seed, aspect)
+        expect(home, name).not.toBeNull()
+        expect(line.from[0], name).toBeCloseTo(home![0], 2)
+        expect(line.from[1], name).toBeCloseTo(home![1], 2)
+        const way = [(line.to[0] - line.from[0]) * shorts[0], (line.to[1] - line.from[1]) * shorts[1]]
+        const length = Math.hypot(way[0], way[1])
+        const facing = (way[0] * face[0] + way[1] * face[1]) / (length * Math.hypot(face[0], face[1]))
+        if (washesBothSides(seed)) expect(Math.abs(facing), name).toBeLessThan(0.25)
+        else {
+          expect(facing, name).toBeGreaterThan(0.999)
+          expect(length, name).toBeGreaterThan(0.499)
+          expect(length, name).toBeLessThan(0.603)
+        }
+        const dragged = lightPlace(buildScene(MOOD_LOOKS.contour, design, seed, toolControls(MOOD_LOOKS.contour, design, seed, aspect, line), aspect), aspect)
+        expect(Math.hypot((dragged![0] - home![0]) * shorts[0], (dragged![1] - home![1]) * shorts[1]), name).toBeLessThan(0.04)
+      }
   })
 
   it("Rush: the seed's own run, so the full line draws the seed's own streaks", () => {
