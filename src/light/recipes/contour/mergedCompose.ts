@@ -656,6 +656,12 @@ const SECOND_END_TAPER = [0.35, 0.9]
 const LEAD_CLEAR = [0.12, 0.28]
 /** How far (short sides) the second light keeps from a dragged main light: nearer, it slides along its edge. */
 const SLIDE_CLEAR = 0.55
+/** With a dragged line, a second or third light stays off until the line's reach (length plus off-frame spread) passes
+ * this share of its distance from the main light, and reaches full strength by the second share (cubed in linear light,
+ * so perceived lightness rises smoothly from zero). Undragged default stills stay at 1. */
+const SECOND_DRAG_RANGE = [0.42, 0.8] as const
+/** Drag reach (short sides) by which Horizon's rays reach full level and height; shorter lines tighten them toward the light. */
+const RAY_FULL_REACH = 0.58
 /** Where the main light's far stretch is, along its edge from the seed's place for the light, in short sides. */
 const COOL_AT = [0.5, 0.8, 1.1]
 /** How wide the parts along an edge are: its light and the face light just beside it. */
@@ -930,6 +936,12 @@ export function composeMerged(input: MergedInput): Composition & { layoutName: s
   let secondStretch: Vec2[] = []
   let secondColor = -1
   let secondLight: { e: number; contour: number; t: number; tSpan: number; peak: number; level: number; end: number; side: number; brightest: number; cool: boolean } | null = null
+  const dragExtent = dragged ? Math.hypot(dragged.lineLength, spread) : 0
+  const secondDragFade = (distance: number) => {
+    if (!dragged) return 1
+    const t = smooth01(SECOND_DRAG_RANGE[0], SECOND_DRAG_RANGE[1], dragExtent / Math.max(distance, 0.3))
+    return t * t * t
+  }
   if (secondPoint && host >= 0) {
     const on2 = nearestOnContours(drawn, anchorR, secondPoint)
     const tSpan = halfLength / (contourLength(drawn.contours[on2.contour]) || 1)
@@ -951,7 +963,9 @@ export function composeMerged(input: MergedInput): Composition & { layoutName: s
     const onC2 = (t: number) => contourPoint(c2, c2.closed ? t - Math.floor(t) : Math.min(1, Math.max(0, t))).point
     const [p0, p2] = [onC2(t0), onC2(t2)]
     const slid: Vec2 = [secondPoint[0] + p2[0] - p0[0], secondPoint[1] + p2[1] - p0[1]]
-    const near = smooth01(0.3, 0.55, Math.sqrt(dist2(hot, slid)))
+    const d2 = Math.sqrt(dist2(hot, slid))
+    const dragFade2 = secondDragFade(d2)
+    const near = smooth01(0.3, 0.55, d2) * dragFade2
     secondOn = { contour: on2.contour, t: t2, t0, tSpan, near }
     const stretchPoints = [-1, -0.5, 0, 0.5, 1].map((k) => {
       const c = drawn.contours[on2.contour]
@@ -1044,7 +1058,7 @@ export function composeMerged(input: MergedInput): Composition & { layoutName: s
       // own fill so the frame keeps its blue.
       // A wash's glow takes the key's color at the same luminance (in its own color it read green, teal or mauve), and
       // the color stage colors it from its warm part.
-      secondFar: def.wash ? 0.8 : ringLight ? RING_FAR : STRETCH_FAR,
+      secondFar: def.wash ? round4(0.8 * dragFade2) : ringLight ? RING_FAR : STRETCH_FAR,
       // A ring's face light, a faint wash of its own color inside it (the moodboard's ring interiors), stronger than its
       // haze; never a fill.
       ...(ringLight ? { secondReach: RING_REACH, secondFace: RING_FACE } : {}),
@@ -1111,12 +1125,14 @@ export function composeMerged(input: MergedInput): Composition & { layoutName: s
       const inPack = colors.filter((_, i) => shares[i] > 0.001)
       const ownPath = (i: number) => !!dimPartner(colors[i], inPack)
       const slot3 = ownPath(own3) || ownPath(s.side - 2) ? s.side : slotOf(own3)
-      const near3 = smooth01(0.3, 0.55, Math.sqrt(dist2(hot, p3)))
+      const d3 = Math.sqrt(dist2(hot, p3))
+      const near3 = smooth01(0.3, 0.55, d3) * secondDragFade(d3)
       const peak3 = lerp(WARM_PEAK[0], WARM_PEAK[1], 1 - design.secondGain) * near3
       // Sharing a unit with the third light, the second light stays at its own place and fades as the main light comes
       // near: sliding, its stops could pass the third light's.
       const home2 = secondPoint ?? secondMid
-      const near2 = smooth01(0.3, 0.55, Math.sqrt(dist2(hot, home2)))
+      const d2Home = Math.sqrt(dist2(hot, home2))
+      const near2 = smooth01(0.3, 0.55, d2Home) * secondDragFade(d2Home)
       const peak2 = s.level * near2
       if (secondOn) secondOn = { ...secondOn, t: secondOn.t0, near: near2 }
       Object.assign(secondParams, {
@@ -1288,6 +1304,7 @@ export function composeMerged(input: MergedInput): Composition & { layoutName: s
   partParams.partLead = [...framePoint(lead), 0.3, 0]
 
   const rayAt: Vec2 = [hot[0], hot[1] + 0.04]
+  const rayScale = dragged ? smooth01(0, RAY_FULL_REACH, dragExtent) : 1
   const params: Record<string, ParamValue> = {
     shape: MERGED_SHAPE_KINDS.indexOf(spec.kind) + 1,
     at: atFrame,
@@ -1338,8 +1355,8 @@ export function composeMerged(input: MergedInput): Composition & { layoutName: s
           rayOn: true,
           rayAt: [round4(rayAt[0] / fw + 0.5), round4(rayAt[1] / fh + 0.5)],
           rayShape: [round4(lerp(22, 40, design.rayDraw)), 0.6, round4(design.rayDraw * 17), round4(0.6 * blur)],
-          rayLevel: 0.9,
-          rayReach: round4(lerp(0.35, 0.6, design.hazeDraw)),
+          rayLevel: round4(0.9 * lerp(0.35, 1, rayScale)),
+          rayReach: round4(lerp(0.35, 0.6, design.hazeDraw) * lerp(0.45, 1, rayScale)),
           rayUnit: keyUnit + 1,
         }
       : {}),

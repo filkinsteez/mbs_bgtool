@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { getPack, type PackId } from '../../color/packs'
 import type { StagePart } from '../../color/stageFields'
 import type { ControlValues, ParamValue } from '../../scene'
+import { defaultLine, lineAt } from '../../../tool/motion'
 import { parseQuery, sceneLook, toQuery } from '../../../tool/state'
 import { recipesForMood } from '../index'
 import { outlinePieces } from './curveLight'
@@ -221,5 +222,50 @@ describe('contour.merged', () => {
     const sunrise = parseQuery(new URLSearchParams('mood=sunset&look=bands&pack=bold&contour=merged&seed=7&format=16x9'))
     expect(sceneLook(sunrise)).toBe(sunrise.look)
     for (const value of ['1', 'Merged', 'rim', '']) expect(parseQuery({ contour: value }), value).not.toHaveProperty('contour')
+  })
+
+  it('fades out detached second and third lights on short drags and brings them in smoothly as the drag lengthens', () => {
+    const ownerShort: ControlValues = { ...CONTROLS, drag: { from: [0.486, 0.961], to: [0.491, 0.833] } }
+    const ownerParams = composeMerged({ colors: LISTS[0], controls: ownerShort, seed: 8, aspect: 16 / 9 }).params
+    const u8 = Number(ownerParams.secondUnit)
+    expect(u8).toBeGreaterThan(0)
+    expect([...(ownerParams[`e${u8}StopGain`] as number[]), ...(ownerParams[`e${u8}StopGain2`] as number[])]).toEqual(Array(8).fill(0))
+    expect(ownerParams.gapDepth).toBe(0)
+    expect(ownerParams.gap3Depth).toBe(0)
+    expect(ownerParams.partWarmFade).toBe(0)
+    expect(ownerParams.partThirdFade).toBe(0)
+
+    // Across all layouts, short motion-start drags keep side flares off, and full-length drags restore them smoothly.
+    for (const seed of [1, 2, 3, 4, 5, 6, 8, 12, 27]) {
+      const fullLine = defaultLine('contour.merged', seed, 16 / 9)
+      const shortParams = composeMerged({ colors: LISTS[0], controls: { ...CONTROLS, drag: lineAt(fullLine, 0.15) }, seed, aspect: 16 / 9 }).params
+      const unit = Number(shortParams.secondUnit)
+      expect(unit, `seed ${seed}`).toBeGreaterThan(0)
+      const shortGains = [...(shortParams[`e${unit}StopGain`] as number[]), ...(shortParams[`e${unit}StopGain2`] as number[])]
+      expect(Math.max(...shortGains), `seed ${seed} short`).toBe(0)
+      expect(shortParams.gapDepth, `seed ${seed} short gap`).toBe(0)
+      expect(shortParams.partWarmFade, `seed ${seed} short part`).toBe(0)
+      if (seed === 27) expect(shortParams.secondFar).toBe(0)
+
+      // Smooth, monotonic rise across the motion line from 5% to 100%.
+      let prevPeak = 0
+      for (let k = 1; k <= 20; k++) {
+        const share = 0.05 + (0.95 * k) / 20
+        const p = composeMerged({ colors: LISTS[0], controls: { ...CONTROLS, drag: lineAt(fullLine, share) }, seed, aspect: 16 / 9 }).params
+        const gains = [...(p[`e${unit}StopGain`] as number[]), ...(p[`e${unit}StopGain2`] as number[])]
+        const peak = Math.max(...gains)
+        expect(peak, `seed ${seed} share ${share}`).toBeGreaterThanOrEqual(prevPeak - 1e-4)
+        prevPeak = peak
+      }
+      expect(prevPeak, `seed ${seed} full`).toBeGreaterThan(0.3)
+    }
+
+    // Horizon rays tighten on short drags and match the undragged level and reach by the full default line.
+    const def8 = composeMerged({ colors: LISTS[0], controls: CONTROLS, seed: 8, aspect: 16 / 9 }).params
+    const full8 = composeMerged({ colors: LISTS[0], controls: { ...CONTROLS, drag: defaultLine('contour.merged', 8, 16 / 9) }, seed: 8, aspect: 16 / 9 }).params
+    expect(Number(ownerParams.rayLevel)).toBeLessThan(Number(def8.rayLevel))
+    expect(Number(ownerParams.rayReach)).toBeLessThan(Number(def8.rayReach))
+    expect(full8.rayLevel).toBe(def8.rayLevel)
+    expect(full8.rayReach).toBe(def8.rayReach)
   })
 })
