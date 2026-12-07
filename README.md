@@ -14,11 +14,22 @@ npm run lint    # eslint
 
 ## MCP server
 
-The app serves an MCP server at `/api/mcp`. Its tools make links to the tool with the settings you ask for; open a link and press Export to download the image. In Cursor, add it to `~/.cursor/mcp.json` with the tool's address (`http://localhost:3000` with `npm run dev`):
+The app serves a Streamable HTTP MCP server at `/mcp` (with `/api/mcp` kept as an alias). Its tools are `get_background_options`, `preview_backgrounds` (labeled thumbnails, revision diffs, Share URLs, typography region contrast checks, and preview-only headline overlays), and `export_background` (full-resolution clean JPEG upload to Vercel Blob or local dev download).
+
+Run locally:
+
+```bash
+npm run dev          # serves http://localhost:3000 and http://localhost:3000/mcp
+npm run build && npm run mcp:verify   # end-to-end MCP client verification against built server
+```
+
+Connect an MCP client (for example `~/.cursor/mcp.json`):
 
 ```json
-{ "mcpServers": { "mbs-backgrounds": { "url": "https://<the tool's address>/api/mcp" } } }
+{ "mcpServers": { "mbs-backgrounds": { "url": "http://localhost:3000/mcp" } } }
 ```
+
+For production on Vercel (`https://mbs-bgtool.vercel.app/mcp`), connect a Vercel Blob store (`BLOB_READ_WRITE_TOKEN`) for downloadable export JPEGs, set `VERCEL_SUPPORT_LARGE_FUNCTIONS=1` if the `@sparticuz/chromium` function bundle exceeds 250 MB, and set `VERCEL_AUTOMATION_BYPASS_SECRET` if testing protected preview deployments.
 
 ## Where things are
 

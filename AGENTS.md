@@ -522,6 +522,31 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
   Pushes to `staging` make preview deployments behind the Vercel login,
   which MCP clients can't get through (GitHub's deployment records,
   2026-12-03).
+- Upgraded on 2026-12-06 to serve `/mcp` (`src/app/mcp/route.ts`, with
+  `/api/mcp` kept as an alias) with typed input and output schemas for
+  three tools: `get_background_options`, `preview_backgrounds`, and
+  `export_background`.
+  - Share URLs are parsed locally with strict origin checking
+    (`readShareUrl`), revisions report `changedSettings` via
+    `diffStates`, and invalid packs or mood/filter-specific controls
+    return actionable errors with valid alternatives.
+  - Headless Chromium (`src/mcp/renderer.ts` loading
+    `src/app/mcp/render/page.tsx`) reuses `parseQuery`, `toolScene`,
+    `LightRenderer`, and `exportPreset` (local Chrome Metal GPU on macOS,
+    `@sparticuz/chromium` with SwiftShader WebGL2 on Vercel/Linux). If
+    the runtime blocks rendering, `preview_backgrounds` reports the
+    blocked dependency while keeping Share-link generation working.
+  - `preview_backgrounds` supports `vary` / explicit `variants` and
+    `artDirection` (WCAG contrast checks in the requested region via
+    `src/mcp/artDirection.ts` and optional preview-only headline text
+    drawn with `OptimisticVF.ttf`, never added to Share URLs, the web
+    editor UI, or exported JPEGs).
+  - `export_background` uploads clean full-resolution JPEGs to Vercel
+    Blob (`@vercel/blob` when `BLOB_READ_WRITE_TOKEN` or `BLOB_STORE_ID`
+    is set; `.mcp-exports/` + `/api/mcp/download/[file]` locally).
+  - `scripts/mcp/verify.mjs` (`npm run mcp:verify`) runs the end-to-end
+    MCP client sequence and compares exported JPEGs with browser editor
+    exports.
 
 ## This is a RASTER tool (owner directive)
 

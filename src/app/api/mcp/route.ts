@@ -1,7 +1,6 @@
-import { createMcpHandler } from 'mcp-handler'
-import { registerTools, SERVER_INFO, SERVER_INSTRUCTIONS } from '@/mcp/server'
+import { GET as mcpGet, POST as mcpPost } from '@/app/mcp/route'
 
-// MCP server (Streamable HTTP) whose tools make links to the tool. It runs in production too, unlike the other API routes.
-const handler = createMcpHandler(registerTools, { serverInfo: SERVER_INFO, instructions: SERVER_INSTRUCTIONS })
+// Backward-compatible alias for clients connected to /api/mcp; canonical endpoint is /mcp.
+export const maxDuration = 300
 
-export { handler as GET, handler as POST }
+export { mcpGet as GET, mcpPost as POST }

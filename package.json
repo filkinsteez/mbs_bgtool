@@ -11,15 +11,19 @@
     "light:check": "node scripts/light/check.mjs",
     "light:audit": "node scripts/light/audit.mjs",
     "light:fit": "node scripts/light/fit.mjs",
-    "light:profile": "node scripts/light/profile.mjs"
+    "light:profile": "node scripts/light/profile.mjs",
+    "mcp:verify": "node scripts/mcp/verify.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
+    "@sparticuz/chromium": "^158.0.0",
+    "@vercel/blob": "^2.9.0",
     "dialkit": "^1.4.3",
     "mcp-handler": "^2.5.0",
     "mediabunny": "^1.66.4",
     "motion": "^12.43.0",
     "next": "16.2.10",
+    "playwright-core": "^1.65.2",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "zod": "^4.6.7"

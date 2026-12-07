@@ -1,12 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import { DEVICE_FRAMES, EXPORT_FORMATS, PACKS } from '@/light'
 import { MOOD_CHOICES } from '@/tool/moodChoices'
-import { describeState, optionNames, optionsText } from './describe'
-import { readLink } from './links'
+import { buildBackgroundOptions, describeState, optionNames, optionsText } from './describe'
+import { readShareUrl } from './links'
 
-describe('MCP replies', () => {
+describe('MCP options and summaries', () => {
+  it('build structured options using designer-facing names directly from editor definitions', () => {
+    const options = buildBackgroundOptions()
+    expect(options.moods.map((m) => m.name)).toEqual(['Sunrise', 'Contour', 'Rush'])
+    expect(options.packs.map((p) => p.name)).toEqual(PACKS.map((p) => p.name))
+    expect(options.packs.find((p) => p.name === 'Primary')?.supportsLightMode).toBe(true)
+    expect(options.packs.find((p) => p.name === 'Atmospheric')?.lightModeGround).toBe('Ice')
+    expect(options.packs.find((p) => p.name === 'Bold')?.supportsLightMode).toBe(false)
+    expect(options.filters.map((f) => f.name)).toEqual(['None', 'Grain', 'Pixel'])
+    expect(options.formats.aspectRatios.map((r) => r.id)).toEqual(['16:9', '9:16', '1:1', '4:5'])
+    expect(options.formats.devices).toHaveLength(Object.keys(DEVICE_FRAMES).length)
+    expect(options.artDirection.namedRegions).toContain('left-third')
+  })
+
   it("list what a link shows in the panel's words", () => {
-    const state = readLink('?mood=contour&look=merged&pack=elemental&mix=tan:10,lime:10,forest:10,meta-blue:20,plum:50&seed=8&format=16x9&filter=grain&strength=0.4')
+    const state = readShareUrl('?mood=contour&look=merged&pack=elemental&mix=tan:10,lime:10,forest:10,meta-blue:20,plum:50&seed=8&format=16x9&filter=grain&strength=0.4')
     expect(describeState(state)).toEqual([
       'Mood: Contour, Shape Horizon',
       'Pack: Elemental',
@@ -18,8 +31,8 @@ describe('MCP replies', () => {
     ])
   })
 
-  it('say when the mix is the default, and show light mode, lines, devices, custom sizes and Pixel', () => {
-    expect(describeState(readLink('?mood=sunset&pack=primary&from=0,1&to=1,0&seed=4&format=iphone-16&filter=pixel&strength=0.3&asymmetrical=off'))).toEqual([
+  it('show default mix, light mode, lines, devices, custom sizes, and Pixel details', () => {
+    expect(describeState(readShareUrl('?mood=sunset&pack=primary&from=0,1&to=1,0&seed=4&format=iphone-16&filter=pixel&strength=0.3&asymmetrical=off'))).toEqual([
       'Mood: Sunrise, Position Corner',
       'Pack: Primary',
       'Colors: White 25%, Meta Blue 50%, Near-black 25% (the default mix)',
@@ -29,12 +42,12 @@ describe('MCP replies', () => {
       'Format: iPhone 16, 1179 × 2556 px',
       'Filter: Pixel, Density 0.3, Asymmetrical off',
     ])
-    const light = describeState(readLink('?mood=rush&pack=atmospheric&mode=light&seed=9&format=custom&size=1200x628'))
+    const light = describeState(readShareUrl('?mood=rush&pack=atmospheric&mode=light&seed=9&format=custom&size=1200x628'))
     expect(light).toContain('Light mode: on, the ground is Ice')
     expect(light).toContain('Format: Custom size, 1200 × 628 px')
   })
 
-  it('list every pack color with its exact hex, every format and every mood option', () => {
+  it('list every pack color hex, format, and mood option in optionsText', () => {
     const text = optionsText()
     for (const pack of PACKS) for (const color of pack.colors) expect(text).toContain(`${color.name} ${color.hex}`)
     for (const format of EXPORT_FORMATS) expect(text).toContain(format)
