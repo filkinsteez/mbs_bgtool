@@ -59,6 +59,17 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
   - The share solve counts each color as the light-mode picture shows
     it, with White and Ice as no color. `color-shares.mjs --light` and
     `slider-sweep.mjs --light` check light mode.
+  - Brighter light mode (owner, 2026-12-07: "theres like indiscernable
+    difference between light and dark mode... light mode was like almost
+    white with the blue hues", picking Option 2 from
+    `artifacts/light-mode-bright/compare.jpg`): replaces the per-color
+    threshold and kept-dark suppression with one monotone curve from each
+    design's ambient floor (White or Ice ground) to softened peak shades
+    of Meta Blue and the darker accents along their ramps
+    (`LIGHT_MODE_CURVE` in `src/light/color/stageLight.ts`), so Contour
+    Wash, Sunrise, Rush, and Contour Bend/Horizon all read as bright and
+    mostly White or Ice with clean blue hues, while Dark mode (Off) stays
+    pixel-identical.
 - Pictures with no white or light color on (owner, 2026-11-30, picking
   "light blue instead of white" from three options). It answers the
   stakeholders on 2026-11-23 ("white is off, but you still see white, so

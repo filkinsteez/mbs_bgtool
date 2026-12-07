@@ -4,14 +4,15 @@ import { linearToOklab } from './oklab'
 import type { ColorPack, PackId } from './packs'
 import { rampAtLuminance, rampFor, rampLinear, rampOklab } from './ramps'
 import { hexToLinear } from './srgb'
-import { blurGrid, type StageGrid } from './stageFields'
+import type { StageGrid } from './stageFields'
 import type { StageColor } from './stageSolve'
 
-// Light mode (owner, 2026-11-25): the ground under the light is White in Primary and Ice in Atmospheric. Where a
-// color's light reaches its own hex's luminance nothing changes; where it is weaker, the light rises toward the
-// ground's instead of falling to black, in the color's own paler shades (its ramp in ramps.ts). The shader does that
-// per pixel (stageGlsl.ts, mixLightShades); this file gives it the ground, keeps the dark look round the dark colors
-// (keptDark) and counts the colors as the light-mode picture shows them for the share solve (lightCounts).
+// Light mode (updated 2026-12-07, owner Option 2): the ground under the light is White in Primary and Ice in
+// Atmospheric. Each frame's design lightness is mapped monotonically from its ambient floor (White/Ice ground, t = 0)
+// up to its bright end (softened peak color, t = 1), evaluated along each color's own pale ramp in ramps.ts. Every
+// color shares the same normalized light curve so neighbouring colors blend smoothly with no white seams, no grey
+// blotches, and no solarization lines, and bright full-frame looks (Contour Wash, Sunrise, Rush) open cleanly onto
+// the White/Ice canvas just like dark-room Contour.
 
 const luminance = (c: readonly number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
 
@@ -45,87 +46,79 @@ export function groundColor(pack: ColorPack, level: number): [number, number, nu
  * the second (Meta Blue, Steel and lighter); Slate is mostly dark.
  */
 const DARK = [0.35, 0.5] as const
-/** The share of its own light under which a dark color in slowly changing light has faded fully into the ground (lightFade). */
-export const DARK_FADE_FROM = 0.8
-/**
- * The light's change per grid cell (the cube root of luminance, StageGrid.slope) over which a dark color goes from the
- * sharp fade to the square root (lightFade).
- */
-export const STEEP = [0.01, 0.04] as const
-
-/**
- * A fading color takes the ground's color by (1 - t) to this power, t the share of it that stays (lightFade), so it
- * keeps its own paler shade (its ramp) until near the ground. At 2 (the prototype) Meta Blue's pale halo greyed toward
- * Ice until it read as Steel in Atmospheric.
- */
-export const GROUND_MIX_POWER = 4
 
 /** How dark a color is (DARK): 1 for Near-black, 0 for Meta Blue and the lighter colors. */
 export const darkness = (c: Pick<StageColor, 'lightness'>): number => 1 - smoothRange(c.lightness, DARK)
 
+/** Light mode tone-curve constants (owner, 2026-12-07: airy white/ice ground with softened blue and slate accents). */
+export const LIGHT_MODE_CURVE = {
+  floorGain: 0.96,
+  floorDead: 0.025,
+  floorCap: 0.52,
+  hiMin: 0.86,
+  pow: 1.68,
+  lightLift: 0.32,
+  darkLift: 0.38,
+  groundMixPow: 2.6,
+} as const
+
+const rangeCache = new WeakMap<Float32Array, { lo: number; hi: number }>()
+
 /**
- * How much of a color stays in light mode at its light over its own (x, under 1), 1 at its own and 0 at the ground;
- * `slope`: how fast the light changes there (StageGrid.slope). A light color (Meta Blue, Steel) keeps the square root,
- * so a dim glow keeps a pale tint of it. A dark color (Near-black, and Slate mostly) is partly faded in mid greys: where
- * its light changes slowly, as in the faint light of a dim room, which the dark look hides and which lies at half to
- * nine tenths of Near-black's own light, it stays only from DARK_FADE_FROM of its own light up and otherwise fades into
- * the ground, so the faint changes don't show as grey blotches; where its light falls fast (a glow, a thin stroke
- * beside Contour's rim) it keeps the square root, so the fade stays as wide as the falloff and its edge soft. The
- * shader's lightFade is the same.
+ * Smooth ambient floor (mean of the lowest 15% of design lightness cells) and bright end (p98) from the design grid.
+ * Computed from the design pack alone, so it is identical across packs and never changes when color sliders move.
  */
-export function lightFade(x: number, dark: number, slope: number): number {
-  const c = Math.min(1, Math.max(0, x))
-  const sharp = dark * (1 - smoothRange(slope, STEEP))
-  return Math.sqrt(c) * (1 - sharp) + smoothRange(c, [DARK_FADE_FROM, 1]) * sharp
+export function designLightRange(lightness: Float32Array): { floorSub: number; hi: number } {
+  let cached = rangeCache.get(lightness)
+  if (!cached) {
+    const sorted = Float32Array.from(lightness).sort()
+    const n = sorted.length
+    const tail = Math.max(1, Math.floor(0.15 * n))
+    let sum = 0
+    for (let i = 0; i < tail; i++) sum += sorted[i]
+    const lo = sum / tail
+    const hi = sorted[Math.min(n - 1, Math.floor(0.98 * n))] ?? 1
+    cached = { lo, hi }
+    rangeCache.set(lightness, cached)
+  }
+  const floorSub = Math.min(LIGHT_MODE_CURVE.floorCap, Math.max(0, LIGHT_MODE_CURVE.floorGain * Math.max(0, cached.lo - LIGHT_MODE_CURVE.floorDead)))
+  const hi = Math.min(1, Math.max(LIGHT_MODE_CURVE.hiMin, cached.hi))
+  return { floorSub, hi: Math.max(hi, floorSub + 0.3) }
 }
 
-/** The shader's light mode: the ground's level and color, and each color's own luminance (its hex's) and darkness. */
-export function lightModeUniforms(pack: ColorPack, level: number, colors: readonly StageColor[]): UniformMap {
+/**
+ * Color strength t (0 = White/Ice ground, 1 = peak color) and output linear luminance y for a pixel of exposed design
+ * luminance y over a ground of luminance yG. Strictly monotone in y (t rises with y, Lout falls smoothly from the
+ * ground to the color's light-mode peak lightness), matching mixLightShades in stageGlsl.ts.
+ */
+export function lightRise(own: number, dark: number, y: number, yG: number, floorSub = 0, hi = 1): { t: number; y: number } {
+  const L = Math.cbrt(Math.max(y, 0))
+  const LG = Math.cbrt(Math.max(yG, 0))
+  const ownL = Math.cbrt(Math.max(own, 1e-6))
+  const u = Math.min(1, Math.max(0, (L - floorSub) / Math.max(hi - floorSub, 0.3)))
+  const t = u ** LIGHT_MODE_CURVE.pow
+  const peakL = ownL + (1 - ownL) * (LIGHT_MODE_CURVE.lightLift + LIGHT_MODE_CURVE.darkLift * dark)
+  const Lout = LG + (peakL - LG) * t
+  return { t, y: Lout * Lout * Lout }
+}
+
+/** The shader's light mode: ground level/color, per-color own luminance and darkness, and the frame's light-mode curve. */
+export function lightModeUniforms(pack: ColorPack, level: number, colors: readonly StageColor[], lightness?: Float32Array): UniformMap {
   const nominal = new Float32Array(5).fill(1)
   const dark = new Float32Array(5)
   colors.slice(0, 5).forEach((c, k) => {
     nominal[k] = luminance(hexToLinear(c.hex))
     dark[k] = darkness(c)
   })
-  return { uMixGround: level, uMixGroundColor: groundColor(pack, level), uMixNominal: nominal, uMixDark: dark }
-}
-
-/** The blur of the kept dark look, in grid cells, so it reaches across the strip where a lighter color's light dims next to a dark color, and its gain. */
-const KEEP_SOFT = 3
-const KEEP_GAIN = 2.5
-/**
- * How much of a color stays at a light and the luminance it shows: `own` its hex's luminance, `y` the light, `slope`
- * how fast the light changes there, over a ground of luminance `yG`. At or above its own light it stays (t 1) at that
- * light; under it the luminance rises from its own toward the ground's as less of it stays (t, lightFade). The
- * shader's mixLightShades is the same.
- */
-export function lightRise(own: number, dark: number, y: number, slope: number, yG: number): { t: number; y: number } {
-  if (y >= own) return { t: 1, y }
-  const t = lightFade(y / own, dark, slope)
-  return { t, y: yG + (own - yG) * t }
-}
-
-/**
- * Per stage grid cell, 0 to 1, how much the picture keeps today's dark look in light mode: round a dark color shown at
- * its own light (Near-black, and Slate in part). Without it, where Meta Blue's light dims next to Near-black, Meta Blue
- * would rise to a pale strip between the two (a white line), and where the two share dim light the pale blue and the
- * dark grey would mix into grey blotches. With it, Meta Blue meets Near-black through its own deep shade, as in the
- * dark look, and fades into the ground only away from the dark colors. A color counts by its share (`shares`, one array
- * per color), how dark it is (KEEP_DARK) and how much of it stays at its light (lightFade, as the shader fades it),
- * blurred (KEEP_SOFT) so it changes smoothly across the frame.
- */
-export function keptDark(grid: StageGrid, shares: readonly Float32Array[], colors: readonly StageColor[]): Float32Array {
-  const { width: w, height: h } = grid
-  const n = w * h
-  const raw = new Float32Array(n)
-  colors.slice(0, 5).forEach((c, k) => {
-    const dark = darkness(c)
-    const share = shares[k]
-    if (dark <= 0 || !share) return
-    const own = luminance(hexToLinear(c.hex))
-    for (let i = 0; i < n; i++) raw[i] += dark * share[i] * lightRise(own, dark, grid.lightness[i] ** 3, grid.slope?.[i] ?? 0, 1).t
-  })
-  return blurGrid(raw, w, h, KEEP_SOFT).map((v) => Math.min(1, KEEP_GAIN * v))
+  const { floorSub, hi } = level > 0 && lightness ? designLightRange(lightness) : { floorSub: 0, hi: 1 }
+  return {
+    uMixGround: level,
+    uMixGroundColor: groundColor(pack, level),
+    uMixNominal: nominal,
+    uMixDark: dark,
+    uMixLightCurve: [floorSub, hi, LIGHT_MODE_CURVE.pow, LIGHT_MODE_CURVE.groundMixPow],
+    uMixLightLift: [LIGHT_MODE_CURVE.lightLift, LIGHT_MODE_CURVE.darkLift],
+  }
 }
 
 // The shares reading (scripts/light/lib/color-read.mjs) as the solve uses it: a pixel darker than READ_VISIBLE (Oklab
@@ -188,11 +181,11 @@ function sampleTable(table: Float32Array, size: number, x: number, out: number[]
 
 /**
  * In light mode, per color (as `colors`) and grid cell, how much a pixel of that color at the cell's light counts
- * toward the color's share: what the light-mode shader draws for it (its own shade at its light, or its paler shade
- * rising toward the ground, the last of the way taking the ground's color), as the shares reading reads it. A shade
- * that reads as White or Ice, the ground, counts toward nothing, nor does one that reads as another color. The solve
- * (bandShares, carriedShares) then sets each color's place so that it covers its share of what the picture shows as
- * colored. Null for a pack whose colors have no ramps.
+ * toward the color's share: what the light-mode shader draws for it (its own pale shade rising toward the ground,
+ * taking the ground's color as t approaches 0), as the shares reading reads it. A shade that reads as White or Ice,
+ * the ground, counts toward nothing, nor does one that reads as another color. The solve (bandShares, carriedShares)
+ * then sets each color's place so that it covers its share of what the picture shows as colored. Null for a pack whose
+ * colors have no ramps.
  */
 export function lightCounts(grid: StageGrid, colors: readonly StageColor[], pack: ColorPack, level: number): Float32Array[] | null {
   const read = readingTables(pack)
@@ -201,6 +194,7 @@ export function lightCounts(grid: StageGrid, colors: readonly StageColor[], pack
   const ground = groundColor(pack, level)
   const yG = luminance(ground)
   const groundLab = linearToOklab(ground)
+  const { floorSub, hi } = designLightRange(grid.lightness)
   const shade = [0, 0, 0]
   const ab = [0, 0]
   return colors.map((c) => {
@@ -210,10 +204,10 @@ export function lightCounts(grid: StageGrid, colors: readonly StageColor[], pack
     const counts = new Float32Array(n)
     if (j < 0) return counts
     for (let i = 0; i < n; i++) {
-      const { t, y: yk } = lightRise(own, dark, grid.lightness[i] ** 3, grid.slope?.[i] ?? 0, yG)
+      const { t, y: yk } = lightRise(own, dark, grid.lightness[i] ** 3, yG, floorSub, hi)
       sampleTable(read.shade[j], 3, Math.cbrt(yk), shade)
       const scale = yk / Math.max(luminance(shade), 1e-9)
-      const toGround = (1 - t) ** GROUND_MIX_POWER
+      const toGround = (1 - t) ** LIGHT_MODE_CURVE.groundMixPow
       const rgb = shade.map((v, ch) => v * scale * (1 - toGround) + ground[ch] * toGround)
       const [L, a, b] = linearToOklab(rgb)
       if (L < READ_VISIBLE || Math.hypot(L - groundLab[0], a - groundLab[1], b - groundLab[2]) <= READ_GROUND_NEAR) continue
