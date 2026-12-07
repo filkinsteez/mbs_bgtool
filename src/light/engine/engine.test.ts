@@ -31,6 +31,7 @@ import {
 import { paperToeInverse, TONE_CROSSTALK, TONE_TIE_BAND, TONE_WARM_LIMIT, toneCurve, toneHoldHue } from './output'
 import { buildFlowShader, FLOW_BLUR_SHADER, FLOW_TAPS, flowFieldSize } from './passes'
 import { designFrame, lensBaseFromFrame, radianceScaleFor } from './programRenderer'
+import { buildRecipeShader } from './recipeShader'
 import { coerceParam, recipeContext, resolveScene } from './resolve'
 
 const luminance = (c: readonly number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
@@ -868,5 +869,30 @@ describe('export', () => {
       ['putImageData', 2, 1, 0, 0],
       ['convertToBlob', { type: 'image/jpeg', quality: 1 }],
     ])
+  })
+})
+
+describe('buildRecipeShader specialization', () => {
+  const program = { fragment: 'vec3 radiance(vec2 uv, vec2 p) { return vec3(1.0); }\nvec3 auxRadiance(vec2 uv, vec2 p) { return vec3(1.0); }\n' }
+
+  it('omits the subsampling loop when subsamples is 1 and bounds it to 2x2 when subsamples is 2', () => {
+    const single = buildRecipeShader(program, 'aux', undefined, true, 1)
+    expect(single).not.toContain('for (int j = 0;')
+    expect(single).toContain('vec3 c = auxRadiance(uv, p);')
+
+    const twoByTwo = buildRecipeShader(program, 'radiance', undefined, true, 2)
+    expect(twoByTwo).toContain('for (int j = 0; j < 2; j++)')
+    expect(twoByTwo).toContain('for (int i = 0; i < 2; i++)')
+    expect(twoByTwo).not.toContain('j < 4')
+
+    const general = buildRecipeShader(program, 'radiance')
+    expect(general).toContain('for (int j = 0; j < 4; j++)')
+  })
+
+  it('inserts preprocessor defines right after the GLSL version header', () => {
+    const defined = buildRecipeShader(program, 'aux', undefined, true, 1, ['SUNSET_LIGHTNESS_ONLY'])
+    expect(defined.startsWith('#version 300 es\n')).toBe(true)
+    expect(defined).toContain('#define SUNSET_LIGHTNESS_ONLY\n')
+    expect(defined.indexOf('#define SUNSET_LIGHTNESS_ONLY')).toBeLessThan(defined.indexOf('uniform vec2 uRenderSize'))
   })
 })

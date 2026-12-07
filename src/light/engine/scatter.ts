@@ -124,9 +124,10 @@ export function runScatter(
     return { key: `${blur.source} lens ${size}`, kind: blur.source, short: s * size, width: s * grid.width, height: s * grid.height, subsamples: 1, grid }
   })
 
+  const defines = program.shaderDefines?.(ctx)
   const render = ({ kind, short, width, height, subsamples }: SourceSpec): Target => {
     const target = gpu.acquire(width, height)
-    gpu.draw(gpu.program(buildRecipeShader(program, kind === 'radiance' ? 'source' : 'aux')), target, {
+    gpu.draw(gpu.program(buildRecipeShader(program, kind === 'radiance' ? 'source' : 'aux', undefined, true, subsamples, defines)), target, {
       uniforms: engine(width, height, [0, 0], 1 / (short * subsamples), subsamples),
     })
     profiler.mark('scatter sources', target)

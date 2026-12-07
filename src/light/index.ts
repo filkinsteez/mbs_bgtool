@@ -3,7 +3,7 @@ export * from './scene'
 export { composeScene, compositionProblems, NO_LIGHT, paramProblem } from './compose'
 export { RECIPES, RECIPE_LIST, getRecipe, recipesForMood } from './recipes'
 export { LightRenderer, type RenderOptions, type RenderStats } from './engine/renderer'
-export { LightEngineError } from './engine/gl'
+export { LightEngineError, type GpuOptions } from './engine/gl'
 export {
   DEVICE_FRAMES,
   EXPORT_ASPECTS,

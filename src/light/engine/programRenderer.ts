@@ -1,6 +1,6 @@
 import type { ColorMixSettings, LensSettings, RecipeContext, RecipeProgram, UniformMap } from '../scene'
 import { frameAspect } from './frame'
-import { CONTEXT_LOST_MESSAGE, Gpu, LightEngineError, type Target } from './gl'
+import { CONTEXT_LOST_MESSAGE, Gpu, LightEngineError, type GpuOptions, type Target } from './gl'
 import {
   BASE_FROM_RADIANCE_SHADER,
   halationDriftColor,
@@ -202,8 +202,8 @@ export class ProgramRenderer {
   private readonly black: Target
   private readonly probe = new Uint8Array(4)
 
-  constructor(canvas?: HTMLCanvasElement | OffscreenCanvas) {
-    this.gpu = new Gpu(canvas ?? new OffscreenCanvas(1, 1))
+  constructor(canvas?: HTMLCanvasElement | OffscreenCanvas, options?: GpuOptions) {
+    this.gpu = new Gpu(canvas ?? new OffscreenCanvas(1, 1), options)
     this.gpu.prepare([PRESENT_SHADER])
     this.black = this.gpu.acquire(1, 1)
     const gl = this.gpu.gl
@@ -303,8 +303,9 @@ export class ProgramRenderer {
     const base = lensOn ? gpu.acquire(baseSize.width, baseSize.height, 'rgba16f', !usesTexture && resolved.lens.halation > 0 ? 2 : 1) : null
     let postScene: Target | null = null
     let pixelScene: Target | null = null
+    const defines = program.shaderDefines?.(ctx)
     // Compiled only when drawn: with the lens off and no radiance texture the render never uses it.
-    const radianceProgram = () => gpu.program(buildRecipeShader(program, 'radiance', stage?.chunk))
+    const radianceProgram = (subsamples: number) => gpu.program(buildRecipeShader(program, 'radiance', stage?.chunk, true, subsamples, defines))
     if (usesTexture) {
       const scale = Math.min(radianceScale, usesPost ? POST_MAX_SHORT_SIDE / renderShort : 1)
       const pw = Math.max(1, Math.round(renderWidth * scale))
@@ -312,7 +313,7 @@ export class ProgramRenderer {
       // A reduced scale is for smooth looks, so one sample per pixel; post-pass input keeps 2 x 2.
       const subsamples = radianceScale < 1 ? 1 : 2
       const raw = gpu.acquire(pw, ph)
-      gpu.draw(radianceProgram(), raw, {
+      gpu.draw(radianceProgram(subsamples), raw, {
         uniforms: { ...engine(pw, ph, [0, 0], 1 / (Math.min(pw, ph) * subsamples), subsamples), ...scatter.uniforms },
         textures: recipeTextures,
       })
@@ -328,7 +329,7 @@ export class ProgramRenderer {
       }
     } else if (reuse && base) {
       pixelScene = gpu.acquire(renderWidth, renderHeight)
-      gpu.draw(radianceProgram(), pixelScene, {
+      gpu.draw(radianceProgram(1), pixelScene, {
         uniforms: { ...engine(renderWidth, renderHeight, [0, 0], 1 / renderShort, 1), ...scatter.uniforms },
         textures: recipeTextures,
       })
@@ -340,7 +341,7 @@ export class ProgramRenderer {
       mark.mark('lens base', base)
     } else if (base) {
       const subsamples = baseSubsamples(renderShort, Math.min(base.width, base.height))
-      gpu.draw(radianceProgram(), base, {
+      gpu.draw(radianceProgram(subsamples), base, {
         uniforms: { ...engine(base.width, base.height, [0, 0], 1 / (Math.min(base.width, base.height) * subsamples), subsamples), ...scatter.uniforms },
         textures: recipeTextures,
       })
@@ -383,7 +384,7 @@ export class ProgramRenderer {
       ? gpu.program(TEXTURE_COMPOSITE_SHADER)
       : pixelScene
         ? gpu.program(TEXEL_COMPOSITE_SHADER)
-        : gpu.program(buildRecipeShader(program, 'composite', stage?.chunk, resolved.lens.halation > 0))
+        : gpu.program(buildRecipeShader(program, 'composite', stage?.chunk, resolved.lens.halation > 0, undefined, defines))
     const sceneTextures = postScene
       ? { ...lensTextures, uRadianceTex: postScene }
       : pixelScene
@@ -499,6 +500,15 @@ export class ProgramRenderer {
   readPixels(): Uint8Array<ArrayBuffer> {
     if (!this.output) throw new LightEngineError('Nothing has been rendered yet.')
     return this.gpu.readPixels(this.output)
+  }
+
+  /** Releases the last output target and clears pooled textures while keeping compiled programs cached. */
+  releaseOutput(): void {
+    if (this.output) {
+      this.gpu.release(this.output)
+      this.output = null
+    }
+    this.gpu.clearPool()
   }
 
   dispose(): void {
