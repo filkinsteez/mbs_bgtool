@@ -331,4 +331,37 @@ describe('Export video', () => {
     expect(log.saved).toHaveLength(0)
     expect(log.disposed).toBe(true)
   })
+
+  it('honors custom duration and revealEnd, exporting duration * 30 frames', async () => {
+    const lookKey = 'test-video|custom-duration'
+    const start = startShare(LINE)
+    const pace = keepPace(paceKey(lookKey, LINE, start), evenPace(start))
+    const { deps, log } = fakeDeps()
+    const outcome = await exportVideo(request(lookKey, { duration: 3, revealEnd: 2.4 }), deps)
+
+    expect(outcome.frames).toBe(90)
+    const mp4 = readMp4(await log.saved[0].blob.arrayBuffer())
+    expect(mp4.samples).toBe(90)
+    expect(mp4.seconds).toBeCloseTo(3, 3)
+    // 2.4 s * 30 fps = 72 growth frames + 1 held frame drawn = 73 draws; remaining 17 frames reuse hold.
+    expect(log.draws).toHaveLength(73)
+    expect(log.draws[71]).not.toBe(LINE)
+    expect(log.draws[72]).toBe(LINE)
+    log.draws.forEach((line, k) => expect(line).toEqual(lineAtTime(LINE, pace, k / MOTION_FPS, 2.4)))
+    expect(log.closed).toBe(log.frames.length)
+  })
+
+  it('handles revealEnd equal to duration (zero hold) without extra frames', async () => {
+    const lookKey = 'test-video|zero-hold'
+    const start = startShare(LINE)
+    keepPace(paceKey(lookKey, LINE, start), evenPace(start))
+    const { deps, log } = fakeDeps()
+    const outcome = await exportVideo(request(lookKey, { duration: 2, revealEnd: 2 }), deps)
+
+    expect(outcome.frames).toBe(60)
+    const mp4 = readMp4(await log.saved[0].blob.arrayBuffer())
+    expect(mp4.samples).toBe(60)
+    expect(mp4.seconds).toBeCloseTo(2, 3)
+    expect(log.draws).toHaveLength(60)
+  })
 })
