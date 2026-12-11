@@ -45,8 +45,8 @@ export function MoodPicker({ value, onChange }: { value: MoodId; onChange: (mood
 
 /**
  * The mood's picture options under the Mood tiles, each a picture of what it sets; nothing in Rush. No tile is ringed
- * while the picture shows none of them (`shownChoice`). Four options (Sunrise Position) lay out two to a row so names
- * stay legible without truncating.
+ * while the picture shows none of them (`shownChoice`). Laid out in a single row so Step 4 stays visible without
+ * scrolling at 1440x900.
  */
 export function ChoicePicker({ mood, value, onChange }: { mood: MoodId; value: MoodChoice | null; onChange: (choice: MoodChoice) => void }) {
   const choices = MOOD_CHOICES[mood]
@@ -58,7 +58,6 @@ export function ChoicePicker({ mood, value, onChange }: { mood: MoodId; value: M
       label={title}
       path={CHOICE_PATH}
       kind="picture"
-      columns={choices.length === 4 ? 2 : choices.length}
       options={choices.map((choice) => ({ value: choice.name, label: choice.name }))}
       value={value?.name ?? null}
       onChange={(name) => onChange(choices[indexOf(name)])}

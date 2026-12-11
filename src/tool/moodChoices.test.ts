@@ -10,7 +10,7 @@ describe('the options under the Mood tiles', () => {
   it('are three for Contour under Shape and four for Sunrise under Position, and none for Rush', () => {
     expect(contour).toHaveLength(3)
     expect(sunset).toHaveLength(4)
-    expect(sunset.map((choice) => choice.name)).toEqual(['Top Arch', 'Crossover', 'Outer Curve', 'Inner Sweep'])
+    expect(sunset.map((choice) => choice.name)).toEqual(['Arch', 'Cross', 'Outer', 'Inner'])
     expect(MOOD_CHOICES.rush).toBeUndefined()
     expect(CHOICE_TITLES).toEqual({ contour: 'Shape', sunset: 'Position' })
   })

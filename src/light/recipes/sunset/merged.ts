@@ -12,14 +12,14 @@ import { getSymbolField, SYMBOL_DOMAIN, sampleSymbolField, symbolDarkValue } fro
  * Sunrise as one look (`sunset.merged`): a broadly blurred 10:1 crop of the official Meta symbol
  * (`10:1 Meta Symbol : Asset Width`, never showing the whole logo; Figma section 489:16423, 2026-12-10).
  *
- * - Seeds 1..4 are the 4 fixed Position tiles (`Top Arch`, `Crossover`, `Outer Curve`, `Inner Sweep`).
+ * - Seeds 1..4 are the 4 fixed Position tiles (`Arch`, `Cross`, `Outer`, `Inner`).
  * - Seeds 5..100 cycle through 24 curated "no-fail" 10:1 Meta symbol crops (Shuffle).
- * - Contour-style dragging: the 10:1 symbol crop stays anchored in place; dragging moves where the
- *   light/gradient concentrates along the visible symbol curve (`from`) and controls how far the glow
- *   spreads along the arrow (`to`).
+ * - Contour-style dragging: the 10:1 symbol crop stays anchored in place; a short drag focuses and
+ *   illuminates a localized stretch along the symbol's own sweeping curve, and pulling the arrow
+ *   longer expands smoothly into the full wide sweep across the frame.
  * - The layout depends only on `(seed, aspect, drag)` — never on colors or pack. With the shared color
- *   stage on (`withColorMix`), `sunset.merged` outputs its pure blurred symbol field (`lightnessOnly`),
- *   and `prepareSunsetSymbolStage` maps it directly through Saffron-ordered pack-only Oklab stops.
+ *   stage on (`withColorMix`), `sunset.merged` outputs its blurred symbol fields + along-curve coordinate
+ *   (`lightnessOnly`), and `prepareSunsetSymbolStage` maps it through Saffron-ordered pack-only Oklab stops.
  */
 
 const NO_LIGHT = '#000000'
@@ -28,7 +28,7 @@ const MAX_DIRECT_COLORS = 5
 export interface SunriseSymbolLayout {
   frameW: number
   frameH: number
-  /** Crop name (Top Arch, Crossover, Outer Curve, Inner Sweep, or curated Shuffle crop). */
+  /** Crop name (`Arch`, `Cross`, `Outer`, `Inner`, or curated Shuffle crop). */
   cropName: string
   /** Crop center in logo units. */
   center: [number, number]
@@ -42,13 +42,13 @@ export interface SunriseSymbolLayout {
   sun: [number, number]
   /** Unit vector from the symbol stroke outward across the blurred gradient toward open canvas. */
   up: [number, number]
-  /** Contour-style drag envelope. */
+  /** Curve-preserving Contour-style drag envelope. */
   dragOn: boolean
   dragHot: [number, number]
   dragDir: [number, number]
   dragReach: [number, number, number]
   dragFull: number
-  dragPeak: number
+  dragFocus: number
 }
 
 /** The 10:1 Meta symbol crop layout and Contour-style drag envelope for `(seed, aspect, drag)`. */
@@ -74,7 +74,7 @@ export function mergedLayout(seed: number, aspect: number, drag?: ControlValues[
     dragDir: [env.dir[0], env.dir[1]],
     dragReach: [env.reach[0], env.reach[1], env.reach[2]],
     dragFull: env.fullMix,
-    dragPeak: env.peak,
+    dragFocus: env.focusPow,
   }
 }
 
@@ -117,7 +117,7 @@ export function composeMerged({ pack, controls, seed, aspect, mix }: MergedInput
       dragDir: L.dragDir,
       dragReach: L.dragReach,
       dragFull: L.dragFull,
-      dragPeak: L.dragPeak,
+      dragFocus: L.dragFocus,
       directCount: Math.min(MAX_DIRECT_COLORS, orderedHexes.length),
       directStops: stops,
     },
@@ -159,15 +159,15 @@ export interface MergedBands {
 export function mergedBands(params: Record<string, unknown>, aspect: number, w: number, h: number): MergedBands {
   const frameW = Math.max(aspect, 1)
   const frameH = Math.max(1 / aspect, 1)
-  const center = (params.center as number[] | undefined) ?? [-0.43, -0.47]
+  const center = (params.center as number[] | undefined) ?? [-0.43, -0.49]
   const rotate = Number(params.rotate ?? 0)
   const flip = Boolean(params.flip)
   const dragOn = Boolean(params.dragOn)
   const dragHot = (params.dragHot as number[] | undefined) ?? [0, 0]
   const dragDir = (params.dragDir as number[] | undefined) ?? [0, -1]
-  const dragReach = (params.dragReach as number[] | undefined) ?? [2.4, 2.4, 2.4]
+  const dragReach = (params.dragReach as number[] | undefined) ?? [3, 3, 3]
   const dragFull = Number(params.dragFull ?? 1)
-  const dragPeak = Number(params.dragPeak ?? 1)
+  const dragFocus = Number(params.dragFocus ?? 1)
   const crop = { name: '', center: [center[0], center[1]] as const, rotate, flip }
 
   const place = new Float32Array(w * h)
@@ -179,6 +179,7 @@ export function mergedBands(params: Record<string, unknown>, aspect: number, w: 
       const [lx, ly] = framePointToLogo(px, py, crop, aspect)
       const s = symbolDarkValue(sampleSymbolField(lx, ly))
       let presence = 1
+      let lit = s
       if (dragOn) {
         const dx = px - dragHot[0]
         const dy = py - dragHot[1]
@@ -189,8 +190,10 @@ export function mergedBands(params: Record<string, unknown>, aspect: number, w: 
         const q2 = (along * along) / Math.max(rx * rx, 1e-4) + (across * across) / Math.max(ry * ry, 1e-4)
         const env = Math.exp(-(q2 ** 0.72))
         presence = env + (1 - env) * dragFull
+        const focused = s ** dragFocus
+        lit = (focused + (s - focused) * dragFull) * presence
       }
-      place[y * w + x] = Math.min(1, Math.max(0, s * presence * dragPeak))
+      place[y * w + x] = Math.min(1, Math.max(0, lit))
       behind[y * w + x] = presence
     }
   }
@@ -203,7 +206,7 @@ const vec = (key: string, label: string, def: number[], min = -20, max = 20): Pa
 const num = (key: string, label: string, min: number, max: number, def: number): ParamSpec => ({ kind: 'number', key, label, min, max, step: 1e-4, default: def })
 
 const PARAMS: readonly ParamSpec[] = [
-  vec('center', 'Meta symbol crop center (logo units)', [-0.43, -0.47], -2, 2),
+  vec('center', 'Meta symbol crop center (logo units)', [-0.43, -0.49], -2, 2),
   vec('cropSize', 'Meta symbol crop extent (logo units)', [0.1505, 0.0846], 0.01, 2),
   num('rotate', 'Crop rotation (degrees)', -360, 360, 0),
   { kind: 'boolean', key: 'flip', label: 'Mirror crop horizontally', default: false },
@@ -211,10 +214,10 @@ const PARAMS: readonly ParamSpec[] = [
   vec('up', 'Outward sweep direction (unit vector)', [0, -1], -1, 1),
   { kind: 'boolean', key: 'dragOn', label: 'Contour-style drag envelope active', default: false },
   vec('dragHot', 'Dragged glow center (short sides)', [0, 0], -6, 6),
-  vec('dragDir', 'Drag unit direction', [0, -1], -1, 1),
-  vec('dragReach', 'Drag glow reach ahead, behind, across (short sides)', [2.4, 2.4, 2.4], 0.01, 20),
+  vec('dragDir', 'Curve tangent drag direction', [0, -1], -1, 1),
+  vec('dragReach', 'Drag glow reach ahead, behind, across (short sides)', [3, 3, 3], 0.01, 20),
   num('dragFull', 'Blend toward full undragged sweep', 0, 1, 1),
-  num('dragPeak', 'Peak glow scale under drag', 0, 2, 1),
+  num('dragFocus', 'Curve focus exponent on short drags', 0.5, 4, 1),
   { kind: 'boolean', key: 'lightnessOnly', label: 'Output raw blurred symbol field for the color stage', default: false },
   num('directCount', 'Active direct-render color count', 1, MAX_DIRECT_COLORS, 4),
   vec('directStops', 'Direct-render cumulative stop positions', [0.55, 0.7, 0.85, 1], 0, 1),
@@ -233,12 +236,13 @@ function uniforms(ctx: RecipeContext): UniformMap {
     uCropSize: ctx.vec('cropSize'),
     uCropRot: [Math.cos(rad), Math.sin(rad)],
     uCropFlip: ctx.bool('flip') ? -1 : 1,
+    uOutward: ctx.vec('up'),
     uDragOn: ctx.bool('dragOn') ? 1 : 0,
     uDragHot: ctx.vec('dragHot'),
     uDragDir: ctx.vec('dragDir'),
     uDragReach: ctx.vec('dragReach'),
     uDragFull: ctx.num('dragFull'),
-    uDragPeak: ctx.num('dragPeak'),
+    uDragFocus: ctx.num('dragFocus'),
     uLightnessOnly: ctx.bool('lightnessOnly') ? 1 : 0,
     uDirectCount: count,
     uDirectLab: labFlat,
@@ -252,12 +256,13 @@ uniform vec2 uCropCenter;
 uniform vec2 uCropSize;
 uniform vec2 uCropRot;
 uniform float uCropFlip;
+uniform vec2 uOutward;
 uniform float uDragOn;
 uniform vec2 uDragHot;
 uniform vec2 uDragDir;
 uniform vec3 uDragReach;
 uniform float uDragFull;
-uniform float uDragPeak;
+uniform float uDragFocus;
 uniform int uLightnessOnly;
 uniform int uDirectCount;
 uniform vec3 uDirectLab[${MAX_DIRECT_COLORS}];
@@ -271,7 +276,7 @@ float sunSmooth(float a, float b, float x) {
 vec3 sunDirectGradient(float u) {
   if (uDirectCount <= 1) return saturate(oklabToLinear(uDirectLab[0]));
   vec3 lab = uDirectLab[0];
-  float hw = 0.08;
+  float hw = 0.14;
   if (uDirectCount >= 2) lab = mix(lab, uDirectLab[1], sunSmooth(uDirectStops.x - hw, uDirectStops.x + hw, u));
   if (uDirectCount >= 3) lab = mix(lab, uDirectLab[2], sunSmooth(uDirectStops.y - hw, uDirectStops.y + hw, u));
   if (uDirectCount >= 4) lab = mix(lab, uDirectLab[3], sunSmooth(uDirectStops.z - hw, uDirectStops.z + hw, u));
@@ -295,26 +300,36 @@ vec3 radiance(vec2 uv, vec2 p) {
   float symLight = clamp(0.65 * b.g + 0.35 * b.b, 0.0, 1.0);
   float symDark = clamp(0.45 * b.g + 0.35 * b.b + 0.20 * b.a, 0.0, 1.0);
 
-  // Contour-style drag envelope: keeps the 10:1 symbol crop anchored while concentrating and sweeping light along the arrow.
-  float presence = 1.0;
+  // Smooth normalized coordinate along the sweeping Meta symbol curve (perpendicular to outward sweep),
+  // encoded into [0, 1] so subsampledMain's max(c, 0.0) keeps it intact for organic non-parallel boundaries.
+  vec2 tang = vec2(-uOutward.y, uOutward.x);
+  float diag = max(length(uFrameAspect), 1.0);
+  float along = clamp(dot(p, tang) / (0.52 * diag), -1.0, 1.0);
+  float along01 = 0.5 + 0.5 * along;
+
+  // Curve-preserving Contour-style drag envelope: keeps the 10:1 Meta symbol's own curved edge on short drags
+  // (focusing sym^focusPow and windowing gently along the curve tangent instead of stamping a round dot).
+  float litDark = symDark;
+  float litLight = symLight;
   if (uDragOn > 0.5) {
     vec2 d = p - uDragHot;
-    float along = dot(d, uDragDir);
-    float across = dot(d, vec2(-uDragDir.y, uDragDir.x));
-    float rx = along >= 0.0 ? uDragReach.x : uDragReach.y;
+    float alongDrag = dot(d, uDragDir);
+    float acrossDrag = dot(d, vec2(-uDragDir.y, uDragDir.x));
+    float rx = alongDrag >= 0.0 ? uDragReach.x : uDragReach.y;
     float ry = uDragReach.z;
-    float q2 = (along * along) / max(rx * rx, 1e-4) + (across * across) / max(ry * ry, 1e-4);
+    float q2 = (alongDrag * alongDrag) / max(rx * rx, 1e-4) + (acrossDrag * acrossDrag) / max(ry * ry, 1e-4);
     float env = exp(-pow(q2, 0.72));
-    presence = mix(env, 1.0, uDragFull);
+    float presence = mix(env, 1.0, uDragFull);
+    float darkFocused = pow(max(symDark, 1e-5), uDragFocus);
+    float lightFocused = pow(max(symLight, 1e-5), uDragFocus);
+    litDark = clamp(mix(darkFocused, symDark, uDragFull) * presence, 0.0, 1.0);
+    litLight = clamp(mix(lightFocused, symLight, uDragFull) * presence, 0.0, 1.0);
   }
 
-  float litDark = clamp(symDark * presence * uDragPeak, 0.0, 1.0);
-  float litLight = clamp(symLight * presence * uDragPeak, 0.0, 1.0);
-
 #ifdef SUNSET_LIGHTNESS_ONLY
-  return vec3(litDark, litLight, presence);
+  return vec3(litDark, litLight, along01);
 #else
-  if (uLightnessOnly == 1) return vec3(litDark, litLight, presence);
+  if (uLightnessOnly == 1) return vec3(litDark, litLight, along01);
   return sunDirectGradient(litDark);
 #endif
 }

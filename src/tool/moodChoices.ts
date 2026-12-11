@@ -21,10 +21,10 @@ export const MOOD_CHOICES: Partial<Record<MoodId, readonly MoodChoice[]>> = {
     { name: 'Wash', seed: 27 },
   ],
   sunset: [
-    { name: 'Top Arch', seed: 1 },
-    { name: 'Crossover', seed: 2 },
-    { name: 'Outer Curve', seed: 3 },
-    { name: 'Inner Sweep', seed: 4 },
+    { name: 'Arch', seed: 1 },
+    { name: 'Cross', seed: 2 },
+    { name: 'Outer', seed: 3 },
+    { name: 'Inner', seed: 4 },
   ],
 }
 

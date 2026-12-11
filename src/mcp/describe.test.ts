@@ -33,7 +33,7 @@ describe('MCP options and summaries', () => {
 
   it('show default mix, light mode, lines, devices, custom sizes, and Pixel details', () => {
     expect(describeState(readShareUrl('?mood=sunset&pack=primary&seed=3&format=iphone-16&filter=pixel&strength=0.3&asymmetrical=off'))).toEqual([
-      'Mood: Sunrise, Position Outer Curve',
+      'Mood: Sunrise, Position Outer',
       'Pack: Primary',
       'Colors: White 25%, Meta Blue 50%, Near-black 25% (the default mix)',
       'Light mode: off',
@@ -55,6 +55,6 @@ describe('MCP options and summaries', () => {
     for (const format of EXPORT_FORMATS) expect(text).toContain(format)
     for (const frame of Object.values(DEVICE_FRAMES)) expect(text).toContain(frame.name)
     for (const choice of Object.values(MOOD_CHOICES).flat()) expect(text).toContain(`${choice?.name} (seed ${choice?.seed}`)
-    expect(optionNames()).toBe('Top Arch, Crossover, Outer Curve and Inner Sweep in Sunrise; Bend, Horizon and Wash in Contour')
+    expect(optionNames()).toBe('Arch, Cross, Outer and Inner in Sunrise; Bend, Horizon and Wash in Contour')
   })
 })

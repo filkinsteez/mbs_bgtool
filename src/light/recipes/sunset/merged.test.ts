@@ -40,7 +40,7 @@ describe('merged Sunrise (10:1 blurred Meta symbol)', () => {
   })
 
   it('scales the Meta symbol at 10:1 relative to asset width on standard formats and exposes the 4 fixed positions on seeds 1..4', () => {
-    expect(FIXED_SUNRISE_CROPS.map((c) => c.name)).toEqual(['Top Arch', 'Crossover', 'Outer Curve', 'Inner Sweep'])
+    expect(FIXED_SUNRISE_CROPS.map((c) => c.name)).toEqual(['Arch', 'Cross', 'Outer', 'Inner'])
     for (const aspect of ASPECTS) {
       const [cropW, cropH] = cropExtent(aspect)
       expect(cropW).toBeCloseTo(META_LOGO_WIDTH / 10, 6)

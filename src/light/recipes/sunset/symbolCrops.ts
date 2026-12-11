@@ -14,17 +14,17 @@ export interface SymbolCrop {
 
 /**
  * The 4 fixed Sunrise crop positions from Figma Slides 4 & 5 (`469:6` and `469:7`),
- * matched directly to seeds 1..4 so Sunrise's 4 Position tiles show them cleanly:
- * 1. Top Arch: upper-left crest of the left loop (Slide 5 #1, 16:9)
- * 2. Crossover: left edge of the center crossing meeting the left inner hole (Slide 5 #3, 1:1)
- * 3. Outer Curve: upper-right outer flank of the right loop (Slide 5 #4, 16:9)
- * 4. Inner Sweep: lower inner curve of the right loop (Slide 5 #2, 9:16)
+ * matched directly to seeds 1..4 so Sunrise's 4 Position tiles show them cleanly in a single row:
+ * 1. Arch (Top Arch): upper-left crest of the left loop (Slide 5 #1, 16:9)
+ * 2. Cross (Crossover): left edge of the center crossing meeting the left inner hole (Slide 5 #3, 1:1)
+ * 3. Outer (Outer Curve): upper-right outer flank of the right loop (Slide 5 #4, 16:9)
+ * 4. Inner (Inner Sweep): lower inner curve of the right loop (Slide 5 #2, 9:16)
  */
 export const FIXED_SUNRISE_CROPS: readonly SymbolCrop[] = [
-  { name: 'Top Arch', center: [-0.43, -0.49], rotate: 0, flip: false },
-  { name: 'Crossover', center: [-0.14, -0.21], rotate: 0, flip: false },
-  { name: 'Outer Curve', center: [0.65, -0.34], rotate: 0, flip: false },
-  { name: 'Inner Sweep', center: [0.38, 0.16], rotate: 0, flip: false },
+  { name: 'Arch', center: [-0.43, -0.49], rotate: 0, flip: false },
+  { name: 'Cross', center: [-0.15, -0.20], rotate: 0, flip: false },
+  { name: 'Outer', center: [0.66, -0.35], rotate: 0, flip: false },
+  { name: 'Inner', center: [0.39, 0.15], rotate: 0, flip: false },
 ]
 
 /**
@@ -50,10 +50,10 @@ export const SHUFFLE_SUNRISE_CROPS: readonly SymbolCrop[] = [
   { name: 'Left Outer Turn', center: [-0.72, 0.15], rotate: 8, flip: false },
   { name: 'Lower Left Arch', center: [-0.46, 0.47], rotate: -6, flip: false },
   { name: 'Lower Right Arch', center: [0.48, 0.47], rotate: 6, flip: false },
-  { name: 'Mirrored Top Arch', center: [-0.43, -0.49], rotate: 12, flip: true },
-  { name: 'Mirrored Crossover', center: [-0.14, -0.21], rotate: -14, flip: true },
-  { name: 'Mirrored Outer Curve', center: [0.65, -0.34], rotate: 16, flip: true },
-  { name: 'Mirrored Inner Sweep', center: [0.38, 0.16], rotate: -12, flip: true },
+  { name: 'Mirrored Arch', center: [-0.43, -0.49], rotate: 12, flip: true },
+  { name: 'Mirrored Cross', center: [-0.15, -0.20], rotate: -14, flip: true },
+  { name: 'Mirrored Outer', center: [0.66, -0.35], rotate: 16, flip: true },
+  { name: 'Mirrored Inner', center: [0.39, 0.15], rotate: -12, flip: true },
   { name: 'Crossing Right Inner', center: [0.16, -0.15], rotate: 20, flip: false },
   { name: 'Right Top Sweep', center: [0.51, -0.43], rotate: -14, flip: false },
   { name: 'Left Mid Curve', center: [-0.68, -0.04], rotate: 14, flip: false },
@@ -91,7 +91,7 @@ export function cropExtent(aspect: number): readonly [number, number] {
 
 /**
  * The 10:1 Meta symbol crop for a seed:
- * - Seeds 1..4 are the 4 fixed Position tiles (`Top Arch`, `Crossover`, `Outer Curve`, `Inner Sweep`).
+ * - Seeds 1..4 are the 4 fixed Position tiles (`Arch`, `Cross`, `Outer`, `Inner`).
  * - Seeds 5..100 cycle through the 24 curated no-fail crops with subtle deterministic variation for repeated cycles.
  */
 export function cropForSeed(seed: number): SymbolCrop {
@@ -149,8 +149,6 @@ const metricsCache = new Map<string, CropMetrics>()
 
 /**
  * Builds a smooth, strictly monotone, slope-bounded CDF LUT over `CDF_STEPS` entries from `samples` in [0, 1].
- * Blending the empirical CDF with linear normalization (`linearMix`) keeps transitions wide and silky even when
- * a crop has a broad open corner, while preserving slider share fidelity across the frame.
  */
 function buildRegularizedCdf(samples: Float32Array, weights: Float32Array | null, lo: number, hi: number, linearMix: number): Float32Array {
   const span = Math.max(0.08, hi - lo)
@@ -168,7 +166,6 @@ function buildRegularizedCdf(samples: Float32Array, weights: Float32Array | null
     let below = 0
     for (let i = 0; i < n; i++) {
       const s = samples[i]
-      // Smooth step around x (width 0.04) prevents staircase kinks in the empirical CDF.
       const w = weights ? weights[i] : 1
       if (s <= x - 0.04) below += w
       else if (s < x + 0.04) {
@@ -180,7 +177,6 @@ function buildRegularizedCdf(samples: Float32Array, weights: Float32Array | null
     const lin = Math.min(1, Math.max(0, (x - lo) / span))
     lut[k] = (1 - linearMix) * emp + linearMix * lin
   }
-  // Light 1D smoothing pass + strict monotonicity + anchored endpoints [0, 1].
   const smoothed = new Float32Array(CDF_STEPS)
   for (let k = 0; k < CDF_STEPS; k++) {
     const a = lut[Math.max(0, k - 1)]
@@ -188,7 +184,6 @@ function buildRegularizedCdf(samples: Float32Array, weights: Float32Array | null
     const c = lut[Math.min(CDF_STEPS - 1, k + 1)]
     smoothed[k] = k === 0 ? 0 : k === CDF_STEPS - 1 ? 1 : 0.25 * a + 0.5 * b + 0.25 * c
   }
-  // Normalize over [0, 1] and enforce strictly non-decreasing values.
   for (let k = 1; k < CDF_STEPS - 1; k++) {
     smoothed[k] = Math.max(smoothed[k - 1] + 1e-4, Math.min(1 - (CDF_STEPS - 1 - k) * 1e-4, smoothed[k]))
   }
@@ -236,7 +231,6 @@ export function cropMetrics(seed: number, aspect: number): CropMetrics {
       const idx = j * cols + i
       darkSamples[idx] = d
       lightSamples[idx] = l
-      // Light mode weights count cells where the blurred symbol carries visible color (above the white/mist ground).
       const vis = Math.min(1, Math.max(0, (l - 0.1) / 0.35))
       lightWeights[idx] = vis * vis * (3 - 2 * vis)
       dLo = Math.min(dLo, d)
@@ -277,16 +271,16 @@ export function cropMetrics(seed: number, aspect: number): CropMetrics {
 
 export interface DragEnvelope {
   on: boolean
-  /** Focal center of the dragged glow in short-side coordinates from frame center. */
+  /** Focal center along the visible Meta symbol curve (short-side coordinates from frame center). */
   hot: readonly [number, number]
-  /** Unit drag direction in short-side coordinates. */
+  /** Unit curve-tangent direction at `hot`, aligned with the drag hemisphere so the glow hugs the sweeping curve. */
   dir: readonly [number, number]
-  /** Elliptical radii `[ahead, behind, across]` in short-side units. */
+  /** Elliptical radii `[aheadAlongCurve, behindAlongCurve, acrossCurve]` in short-side units. */
   reach: readonly [number, number, number]
-  /** Blend toward full undragged sweep (0 = concentrated short drag, 1 = full sweep across frame). */
+  /** Blend toward full undragged sweep (0 = focused curve stretch, 1 = full wide sweep across frame). */
   fullMix: number
-  /** Peak symbol intensity scale (rich even on short drags, 1.0 on medium/long drags). */
-  peak: number
+  /** Exponent focusing the blurred symbol's own curved edge on short drags (1.9 -> 1.0 as drag lengthens). */
+  focusPow: number
 }
 
 const smoothstep = (a: number, b: number, x: number) => {
@@ -295,17 +289,18 @@ const smoothstep = (a: number, b: number, x: number) => {
 }
 
 /**
- * Contour-style drag envelope for Sunrise:
- * Keeps the 10:1 Meta symbol crop anchored in place; dragging moves where the light/gradient concentrates
- * along the visible symbol curve (`from`) and controls how far the glow spreads along the arrow (`to`).
- * - Short drag: concentrated luminous glow centered near `from` on the symbol curve.
- * - Medium drag: directional sweep extending from `from` along the arrow toward `to`.
- * - Long drag: full wide velvety sweep across the entire frame.
+ * Curve-preserving Contour-style drag envelope for Sunrise:
+ * - Keeps the 10:1 Meta symbol crop strictly anchored in place.
+ * - A short drag tightens the blurred symbol's own curved edge (`focusPow > 1`) and illuminates a localized
+ *   stretch ALONG the sweeping Meta symbol curve (wide across the curve so the symbol's own arc shapes the edge,
+ *   never stamping a floating round oval dot!).
+ * - Pulling the arrow longer smoothly expands illumination along the curve and softens `focusPow -> 1.0`,
+ *   seamlessly reaching the full wide sweep at full drag.
  */
 export function sunriseDragEnvelope(seed: number, aspect: number, drag?: ControlValues['drag']): DragEnvelope {
   const metrics = cropMetrics(seed, aspect)
   if (!drag) {
-    return { on: false, hot: metrics.focal, dir: metrics.outward, reach: [2.4, 2.4, 2.4], fullMix: 1, peak: 1 }
+    return { on: false, hot: metrics.focal, dir: metrics.outward, reach: [3, 3, 3], fullMix: 1, focusPow: 1 }
   }
   const frameW = Math.max(aspect, 1)
   const frameH = Math.max(1 / aspect, 1)
@@ -317,17 +312,20 @@ export function sunriseDragEnvelope(seed: number, aspect: number, drag?: Control
   const vx = tx - fx
   const vy = ty - fy
   const len = Math.hypot(vx, vy)
-  const dir: [number, number] = len > 1e-6 ? [vx / len, vy / len] : [metrics.outward[0], metrics.outward[1]]
+  const arrowDir: [number, number] = len > 1e-6 ? [vx / len, vy / len] : [metrics.outward[0], metrics.outward[1]]
 
-  // Check how strong the symbol is right at `from`; if the user started dragging far into the open canvas,
-  // softly pull the focal spot toward the nearest bright symbol point so a short drag always lights the symbol curve.
   const crop = cropForSeed(seed)
-  const [flx, fly] = framePointToLogo(fx, fy, crop, aspect)
-  const localStrength = symbolLightValue(sampleSymbolField(flx, fly))
+  const sAt = (px: number, py: number) => {
+    const [lx, ly] = framePointToLogo(px, py, crop, aspect)
+    return symbolLightValue(sampleSymbolField(lx, ly))
+  }
+
+  // Pull focal point gently onto the nearest lit stretch of the visible Meta symbol curve if `from` lands out in
+  // the open canvas, so short drags always illuminate the sweeping symbol curve rather than empty space.
+  const localStrength = sAt(fx, fy)
   let hx = fx
   let hy = fy
-  if (localStrength < 0.45) {
-    // Soft weighted nearest point on the visible symbol stroke (12x9 coarse search, smooth in `from`).
+  if (localStrength < 0.55) {
     let wx = 0
     let wy = 0
     let ws = 0
@@ -335,64 +333,50 @@ export function sunriseDragEnvelope(seed: number, aspect: number, drag?: Control
       for (let i = 0; i < 12; i++) {
         const px = ((i + 0.5) / 12 - 0.5) * frameW
         const py = ((j + 0.5) / 9 - 0.5) * frameH
-        const [lx, ly] = framePointToLogo(px, py, crop, aspect)
-        const s = symbolLightValue(sampleSymbolField(lx, ly))
-        if (s < 0.35) continue
+        const s = sAt(px, py)
+        if (s < 0.4) continue
         const d = Math.hypot(px - fx, py - fy)
-        const w = s * s * Math.exp(-d / 0.28)
+        const w = s * s * Math.exp(-d / 0.35)
         wx += w * px
         wy += w * py
         ws += w
       }
     }
     if (ws > 1e-6) {
-      const pull = (1 - smoothstep(0.12, 0.45, localStrength)) * 0.65
+      const pull = (1 - smoothstep(0.15, 0.55, localStrength)) * 0.72
       hx = fx + (wx / ws - fx) * pull
       hy = fy + (wy / ws - fy) * pull
     }
   }
 
-  // Compute local tangent of the blurred symbol curve at `H` so even a short drag blooms organically
-  // ALONG the sweeping Meta symbol curve instead of stamping a circular dot, then smoothly aligns with the
-  // drag arrow direction as the arrow lengthens.
-  const eps = 0.03
-  const sAt = (px: number, py: number) => {
-    const [lx, ly] = framePointToLogo(px, py, crop, aspect)
-    return symbolLightValue(sampleSymbolField(lx, ly))
-  }
+  // Local tangent of the Meta symbol curve at `H`: perpendicular to the symbol field gradient.
+  const eps = 0.04
   const gx = (sAt(hx + eps, hy) - sAt(hx - eps, hy)) / (2 * eps)
   const gy = (sAt(hx, hy + eps) - sAt(hx, hy - eps)) / (2 * eps)
   const glen = Math.hypot(gx, gy)
-  const tang: [number, number] = glen > 1e-4 ? [-gy / glen, gx / glen] : [dir[0], dir[1]]
-  // Align tangent with the drag direction's hemisphere so orientation never flips abruptly.
-  const tSign = tang[0] * dir[0] + tang[1] * dir[1] >= 0 ? 1 : -1
-  const curveDir: [number, number] = [tang[0] * tSign, tang[1] * tSign]
+  const tang: [number, number] = glen > 1e-4 ? [-gy / glen, gx / glen] : [-metrics.outward[1], metrics.outward[0]]
+  const tSign = tang[0] * arrowDir[0] + tang[1] * arrowDir[1] >= 0 ? 1 : -1
+  const curveTangent: [number, number] = [tang[0] * tSign, tang[1] * tSign]
 
   const normLen = len / diag
-  const dirBlend = smoothstep(0.08, 0.35, normLen)
-  const mixDx = curveDir[0] * (1 - dirBlend) + dir[0] * dirBlend
-  const mixDy = curveDir[1] * (1 - dirBlend) + dir[1] * dirBlend
-  const mixLen = Math.hypot(mixDx, mixDy) || 1
-  const envDir: [number, number] = [mixDx / mixLen, mixDy / mixLen]
-
-  // Short drag (~0.06..0.14): organic luminous glow elongated along that stretch of the symbol curve.
-  // Medium drag (~0.24..0.38): sweeps strongly along the arrow direction across the blurred symbol.
-  // Full drag (>= 0.55): opens smoothly to the full wide velvety sweep across the frame.
-  const grow = smoothstep(0.0, 0.62, normLen)
-  const ahead = 0.44 + 1.95 * grow + 0.55 * len
-  const behind = 0.36 + 1.25 * grow
-  const across = 0.28 + 1.60 * grow
-  const shift = Math.min(0.30 * len, 0.24 * diag)
-  const fullMix = smoothstep(0.36, 0.66, normLen)
-  // Short drags glow brightly in rich primary color without over-darkening the center; full drags hit 1.0.
-  const peak = 0.72 + 0.28 * smoothstep(0.0, 0.45, normLen)
+  const grow = smoothstep(0.0, 0.65, normLen)
+  // Keep `across` generous so the symbol's OWN sweeping curved edge forms the boundary on short drags, while
+  // narrowing primarily along the curve tangent and expanding smoothly along the curve + arrow as drag grows.
+  const ahead = 0.72 + 2.1 * grow + 0.6 * len
+  const behind = 0.52 + 1.5 * grow
+  const across = 0.95 + 1.8 * grow
+  const shift = Math.min(0.28 * len, 0.22 * diag)
+  const fullMix = smoothstep(0.38, 0.68, normLen)
+  // Focuses the blurred Meta symbol's own sweeping edge tightly on short drags (1.95 -> 1.0) so it hugs the
+  // symbol's curve cleanly instead of collapsing into a floating circular dot.
+  const focusPow = 1.0 + 0.95 * (1 - smoothstep(0.0, 0.55, normLen))
 
   return {
     on: true,
-    hot: [hx + dir[0] * shift * 0.42, hy + dir[1] * shift * 0.42],
-    dir: envDir,
+    hot: [hx + arrowDir[0] * shift * 0.35, hy + arrowDir[1] * shift * 0.35],
+    dir: curveTangent,
     reach: [ahead, behind, across],
     fullMix,
-    peak,
+    focusPow,
   }
 }
