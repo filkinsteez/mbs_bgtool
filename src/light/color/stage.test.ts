@@ -48,9 +48,9 @@ describe('color stage', () => {
   it('names each color by how it dims', () => {
     const kinds = (packId: 'bold' | 'elemental' | 'atmospheric') =>
       Object.fromEntries(stageColors(getPack(packId), defaultMix(getPack(packId))).map((c) => [c.hex, c.kind]))
-    expect(kinds('bold')).toEqual({ '#0064E0': KIND_PLAIN, '#1FCDF0': KIND_BRIGHT, '#FFD61E': KIND_TO_NEIGHBOR, '#FF4F00': KIND_PLAIN })
-    expect(kinds('elemental')).toEqual({ '#0064E0': KIND_PLAIN, '#D6F26C': KIND_BRIGHT, '#0F3D33': KIND_DARK, '#B8996E': KIND_BRIGHT, '#4A0A3C': KIND_DARK })
-    expect(kinds('atmospheric')).toEqual({ '#0064E0': KIND_PLAIN, '#F2F4F7': KIND_BRIGHT, '#6A7788': KIND_PLAIN, '#384753': KIND_DARK, '#1C2B33': KIND_DARK })
+    expect(kinds('bold')).toEqual({ '#0064E0': KIND_PLAIN, '#25C8EE': KIND_BRIGHT, '#FFD61E': KIND_TO_NEIGHBOR, '#FF4F00': KIND_PLAIN })
+    expect(kinds('elemental')).toEqual({ '#0064E0': KIND_PLAIN, '#D4F57A': KIND_BRIGHT, '#174A3A': KIND_DARK, '#B69D74': KIND_BRIGHT, '#410740': KIND_DARK })
+    expect(kinds('atmospheric')).toEqual({ '#0064E0': KIND_PLAIN, '#D7E7EE': KIND_BRIGHT, '#7CA0B7': KIND_PLAIN, '#53606A': KIND_DARK, '#1C2B33': KIND_DARK })
   })
 
   it('keeps every color its own hue, except Yellow, which dims like fire into Orange-red', () => {
@@ -81,10 +81,10 @@ describe('color stage', () => {
       const colors = stageColors(pack, defaultMix(pack))
       return Object.fromEntries(assignFields(colors, fields, 3).map((f, k) => [colors[k].hex, fields[f].name]))
     }
-    expect(names('bold')).toEqual({ '#0064E0': 'sky', '#1FCDF0': 'high', '#FFD61E': 'glow', '#FF4F00': 'low' })
-    expect(names('elemental')).toMatchObject({ '#0064E0': 'sky', '#D6F26C': 'glow', '#B8996E': 'low' })
-    expect(['ground', 'dark1']).toContain(names('elemental')['#0F3D33'])
-    expect(names('atmospheric')).toMatchObject({ '#0064E0': 'sky', '#F2F4F7': 'glow', '#6A7788': 'low' })
+    expect(names('bold')).toEqual({ '#0064E0': 'sky', '#25C8EE': 'high', '#FFD61E': 'glow', '#FF4F00': 'low' })
+    expect(names('elemental')).toMatchObject({ '#0064E0': 'sky', '#D4F57A': 'glow', '#B69D74': 'low' })
+    expect(['ground', 'dark1']).toContain(names('elemental')['#174A3A'])
+    expect(names('atmospheric')).toMatchObject({ '#0064E0': 'sky', '#D7E7EE': 'glow', '#7CA0B7': 'low' })
   })
 
   it('colors by the parts when they ask: the lead color for the light, one field per color some part asks for, darks left and right', () => {
@@ -115,7 +115,7 @@ describe('color stage', () => {
     const elemental = getPack('elemental')
     const colors = stageColors(elemental, defaultMix(elemental))
     const named = Object.fromEntries(assignFields(colors, skyFields, 2).map((f, k) => [colors[k].hex, skyFields[f]?.name]))
-    expect(named).toEqual({ '#0064E0': 'lead', '#D6F26C': 'bright', '#B8996E': 'warm', '#0F3D33': 'dark1', '#4A0A3C': 'dark2' })
+    expect(named).toEqual({ '#0064E0': 'lead', '#D4F57A': 'bright', '#B69D74': 'warm', '#174A3A': 'dark1', '#410740': 'dark2' })
     const streaks: StagePart[] = [
       { kind: 'line', from: [0.1, 0.3], to: [0.9, 0.3], width: 0.05, want: 'warm' },
       { kind: 'line', from: [0.1, 0.7], to: [0.9, 0.7], width: 0.05, want: 'cool' },
@@ -125,14 +125,14 @@ describe('color stage', () => {
       const at = assignFields(boldColors, streakFields, seed)
       const nameOf = (hex: string) => streakFields[at[boldColors.findIndex((c) => c.hex === hex)]]?.name
       // Orange-red shows where Yellow dims, not on a field of its own.
-      expect([nameOf('#FFD61E'), nameOf('#FF4F00'), nameOf('#1FCDF0')]).toEqual(['warm', undefined, 'cool'])
+      expect([nameOf('#FFD61E'), nameOf('#FF4F00'), nameOf('#25C8EE')]).toEqual(['warm', undefined, 'cool'])
     }
     // A line can ask for the pack's other warm color as a stretch of its own.
     const twoWarm = buildFields('rush.split', [...streaks, { kind: 'line', from: [0.1, 0.5], to: [0.9, 0.5], width: 0.05, want: 'warm2' }], grid, 2, 16 / 9)
     expect(twoWarm.map((f) => f.name)).toEqual(['lead', 'cool', 'warm', 'warm2', 'dark1', 'dark2'])
     const warmOf = (cs: ReturnType<typeof stageColors>, hex: string) => twoWarm[assignFields(cs, twoWarm, 2)[cs.findIndex((c) => c.hex === hex)]]?.name
     expect([warmOf(boldColors, '#FFD61E'), warmOf(boldColors, '#FF4F00')]).toEqual(['warm', 'warm2'])
-    expect([warmOf(colors, '#B8996E'), warmOf(colors, '#D6F26C')]).toEqual(['warm', 'warm2'])
+    expect([warmOf(colors, '#B69D74'), warmOf(colors, '#D4F57A')]).toEqual(['warm', 'warm2'])
     // In a pack with no warm color, warm streaks leave Ice to the bright streaks that ask for it and take Steel.
     const lit = buildFields('rush.split', [
       { kind: 'line', from: [0.1, 0.3], to: [0.9, 0.3], width: 0.05, want: 'warm' },
@@ -144,28 +144,28 @@ describe('color stage', () => {
     for (let seed = 1; seed <= 4; seed++) {
       const at = assignFields(cool, lit, seed)
       const nameOf = (hex: string) => lit[at[cool.findIndex((c) => c.hex === hex)]]?.name
-      expect([nameOf('#F2F4F7'), nameOf('#6A7788')]).toEqual(['bright', 'warm'])
+      expect([nameOf('#D7E7EE'), nameOf('#7CA0B7')]).toEqual(['bright', 'warm'])
     }
   })
 
-  it('treats colors next to each other in the hue order as neighbours, not as far hues, even with a color off between', () => {
+  it('treats Saffron-allowed adjacent colors in the active order as neighbours, and never joins disallowed pairs', () => {
     const pair = (a: string, b: string) => [a, b].sort().join('-')
     const pairs = (packId: 'bold' | 'elemental' | 'atmospheric', mix = defaultMix(getPack(packId))) => {
       const colors = stageColors(getPack(packId), mix, true)
       const named = (bits: number) => colors.flatMap((a, i) => colors.flatMap((b, j) => (j > i && (bits >> (i * 5 + j)) & 1 ? [pair(a.hex, b.hex)] : []))).sort()
       return { near: named(neighbourPairs(colors)), far: named(farPairs(colors)) }
     }
-    expect(pairs('bold').near).toEqual([pair('#0064E0', '#1FCDF0'), pair('#1FCDF0', '#FFD61E'), pair('#FFD61E', '#FF4F00')].sort())
-    expect(pairs('bold').far).toEqual([pair('#0064E0', '#FFD61E'), pair('#0064E0', '#FF4F00'), pair('#1FCDF0', '#FF4F00')].sort())
-    expect(pairs('elemental').near).toEqual([pair('#B8996E', '#D6F26C'), pair('#D6F26C', '#0F3D33'), pair('#0F3D33', '#0064E0'), pair('#0064E0', '#4A0A3C')].sort())
-    expect(pairs('elemental').far).toContain(pair('#B8996E', '#4A0A3C'))
-    expect(pairs('elemental').far).toContain(pair('#0064E0', '#D6F26C'))
-    // Forest off: Lime and Meta Blue are not neighbours, so they still meet as far hues.
+    expect(pairs('bold').near).toEqual([pair('#0064E0', '#25C8EE'), pair('#25C8EE', '#FFD61E'), pair('#FFD61E', '#FF4F00')].sort())
+    expect(pairs('bold').far).toEqual([pair('#0064E0', '#FFD61E'), pair('#0064E0', '#FF4F00'), pair('#25C8EE', '#FF4F00')].sort())
+    expect(pairs('elemental').near).toEqual([pair('#B69D74', '#174A3A'), pair('#174A3A', '#D4F57A'), pair('#D4F57A', '#0064E0'), pair('#0064E0', '#410740')].sort())
+    expect(pairs('elemental').far).toContain(pair('#B69D74', '#410740'))
+    expect(pairs('elemental').far).toContain(pair('#0064E0', '#174A3A'))
+    // Forest off: Tan and Lime are Saffron-disallowed so they stay far, while Lime and Meta Blue remain neighbours.
     const elemental = getPack('elemental')
     const noForest = setShare(elemental, defaultMix(elemental), elemental.colors.findIndex((c) => c.name === 'Forest'), 0)
-    expect(pairs('elemental', noForest).near).toEqual([pair('#B8996E', '#D6F26C'), pair('#0064E0', '#4A0A3C')].sort())
-    expect(pairs('elemental', noForest).far).toContain(pair('#D6F26C', '#0064E0'))
-    expect(pairs('atmospheric').near).toEqual([pair('#0064E0', '#F2F4F7'), pair('#F2F4F7', '#6A7788'), pair('#6A7788', '#384753'), pair('#384753', '#1C2B33')].sort())
+    expect(pairs('elemental', noForest).near).toEqual([pair('#D4F57A', '#0064E0'), pair('#0064E0', '#410740')].sort())
+    expect(pairs('elemental', noForest).far).toContain(pair('#B69D74', '#410740'))
+    expect(pairs('atmospheric').near).toEqual([pair('#0064E0', '#D7E7EE'), pair('#D7E7EE', '#7CA0B7'), pair('#7CA0B7', '#53606A'), pair('#53606A', '#1C2B33')].sort())
   })
 
   it('guards the parts that ask for a light color far in hue from Meta Blue, and only those', () => {
@@ -175,7 +175,7 @@ describe('color stage', () => {
       return colors.filter((_, k) => flags[k]).map((c) => c.hex)
     }
     expect(guarded('bold')).toEqual(['#FFD61E', '#FF4F00'])
-    expect(guarded('elemental')).toEqual(['#D6F26C', '#B8996E'])
+    expect(guarded('elemental')).toEqual(['#D4F57A', '#B69D74'])
     expect(guarded('atmospheric')).toEqual([])
     const bold = stageColors(getPack('bold'), defaultMix(getPack('bold')), true)
     expect(guardedParts(bold, bold.map(() => 'lead')).some(Boolean)).toBe(false)
@@ -240,8 +240,8 @@ describe('color stage', () => {
   it('hands a light color over to a dark color directly where both are present, with no gap between their fades', () => {
     const elemental = getPack('elemental')
     const colors = stageColors(elemental, defaultMix(elemental), true)
-    const tan = colors.findIndex((c) => c.hex === '#B8996E')
-    const forest = colors.findIndex((c) => c.hex === '#0F3D33')
+    const tan = colors.findIndex((c) => c.hex === '#B69D74')
+    const forest = colors.findIndex((c) => c.hex === '#174A3A')
     expect(colors[tan].kind).toBe(KIND_BRIGHT)
     expect(colors[forest].kind).toBe(KIND_DARK)
     const both = colors.map((_, k) => (k === tan || k === forest ? 1 : 0))
@@ -353,7 +353,7 @@ describe('color stage', () => {
     const colors = stageColors(getPack('bold'), defaultMix(getPack('bold')), true)
     const blue = colors.findIndex((c) => c.hex === '#0064E0')
     const yellow = colors.findIndex((c) => c.hex === '#FFD61E')
-    const cyan = colors.findIndex((c) => c.hex === '#1FCDF0')
+    const cyan = colors.findIndex((c) => c.hex === '#25C8EE')
     const step = (soft: number) => (x: number) => 1 / (1 + Math.exp((x - w / 2) / soft))
     const shares = (a: number, b: number, soft: number) =>
       colors.map((_, k) => {
@@ -416,7 +416,7 @@ describe('color stage', () => {
     const { width: w, height: h } = grid
     const colors = stageColors(getPack('elemental'), defaultMix(getPack('elemental')), true)
     const at = (hex: string) => colors.findIndex((c) => c.hex === hex)
-    const [blue, lime, forest, plum] = ['#0064E0', '#D6F26C', '#0F3D33', '#4A0A3C'].map(at)
+    const [blue, lime, forest, plum] = ['#0064E0', '#D4F57A', '#174A3A', '#410740'].map(at)
     const shares = (a: number, b: number) =>
       colors.map((_, k) => {
         const out = new Float32Array(w * h)
@@ -474,17 +474,17 @@ describe('color stage', () => {
     expect(held[2] / held[1]).toBeLessThan(0.05)
     near(bold['#FFD61E'].steps[1].color, '#FF4F00')
     expect(bold['#FF4F00'].steps).toHaveLength(2)
-    for (const hex of ['#0064E0', '#1FCDF0']) expect(bold[hex].steps).toEqual([])
+    for (const hex of ['#0064E0', '#25C8EE']) expect(bold[hex].steps).toEqual([])
     const elemental = paths('elemental')
     // The glow turns Lime into Forest where the stage turns it (its dim end); the others keep their hue.
-    expect(elemental['#D6F26C'].steps).toHaveLength(1)
-    near(elemental['#D6F26C'].steps[0].color, '#0F3D33')
-    for (const hex of ['#0064E0', '#0F3D33', '#B8996E', '#4A0A3C']) expect(elemental[hex].steps).toEqual([])
+    expect(elemental['#D4F57A'].steps).toHaveLength(1)
+    near(elemental['#D4F57A'].steps[0].color, '#174A3A')
+    for (const hex of ['#0064E0', '#174A3A', '#B69D74', '#410740']) expect(elemental[hex].steps).toEqual([])
     const atmospheric = paths('atmospheric')
-    expect(atmospheric['#F2F4F7'].steps).toHaveLength(1)
-    near(atmospheric['#F2F4F7'].steps[0].color, '#6A7788')
-    for (const hex of ['#0064E0', '#6A7788', '#384753', '#1C2B33']) expect(atmospheric[hex].steps).toEqual([])
-    for (const path of [bold['#FFD61E'], bold['#FF4F00'], elemental['#D6F26C'], atmospheric['#F2F4F7']]) {
+    expect(atmospheric['#D7E7EE'].steps).toHaveLength(1)
+    near(atmospheric['#D7E7EE'].steps[0].color, '#7CA0B7')
+    for (const hex of ['#0064E0', '#7CA0B7', '#53606A', '#1C2B33']) expect(atmospheric[hex].steps).toEqual([])
+    for (const path of [bold['#FFD61E'], bold['#FF4F00'], elemental['#D4F57A'], atmospheric['#D7E7EE']]) {
       const below = path.steps.map((s) => s.below)
       below.forEach((b, i) => {
         expect(b).toBeGreaterThan(0)
@@ -502,7 +502,7 @@ describe('color stage', () => {
     const redOverGreen = (j: number) => yellow[3 * j] / yellow[3 * j + 1]
     expect(redOverGreen(20)).toBeGreaterThan(redOverGreen(28) * 1.5)
     expect(redOverGreen(12)).toBeGreaterThan(redOverGreen(20))
-    const cyan = ramp('#1FCDF0')
+    const cyan = ramp('#25C8EE')
     expect(cyan[3 * 12 + 2] / cyan[3 * 12 + 1]).toBeCloseTo(cyan[3 * 24 + 2] / cyan[3 * 24 + 1], 5)
   })
 })

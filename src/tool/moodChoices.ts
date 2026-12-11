@@ -9,10 +9,10 @@ export interface MoodChoice {
 }
 
 /**
- * The three options under Contour's and Sunrise's Mood tiles, with Shuffle under them (owner, 2026-11-24: "we'll want
- * to add in 3 options for shapes, not sure what those would be right now, so lets add in 3 others and keep shuffle for
- * now"). Placeholders until the stakeholders give the final three. Contour's are named by their layout
- * (`MERGED_SHAPES`); Sunrise's are lit from the bottom, a corner and the side. Rush has none.
+ * The picture options under Contour's and Sunrise's Mood tiles, with Shuffle under them:
+ * - Contour (3 Shape options): Bend, Horizon, Wash.
+ * - Sunrise (4 Position options from Figma Slides 4 & 5, 2026-12-10): Top Arch, Crossover, Outer Curve, Inner Sweep.
+ * Rush has only Shuffle.
  */
 export const MOOD_CHOICES: Partial<Record<MoodId, readonly MoodChoice[]>> = {
   contour: [
@@ -21,9 +21,10 @@ export const MOOD_CHOICES: Partial<Record<MoodId, readonly MoodChoice[]>> = {
     { name: 'Wash', seed: 27 },
   ],
   sunset: [
-    { name: 'Rise', seed: 5 },
-    { name: 'Corner', seed: 4, drag: { from: [0, 1], to: [1, 0] } },
-    { name: 'Side', seed: 11, drag: { from: [1, 0.5], to: [0, 0.5] } },
+    { name: 'Top Arch', seed: 1 },
+    { name: 'Crossover', seed: 2 },
+    { name: 'Outer Curve', seed: 3 },
+    { name: 'Inner Sweep', seed: 4 },
   ],
 }
 

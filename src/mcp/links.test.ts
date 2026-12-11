@@ -59,7 +59,7 @@ describe('MCP links, origin checks, variants, and diffs', () => {
       filter: 'Grain',
       strength: 0.4,
     })
-    expect(query).toBe('mood=contour&look=merged&pack=elemental&mix=tan:10,lime:10,forest:10,meta-blue:20,plum:50&seed=8&format=16x9&filter=grain&strength=0.4')
+    expect(query).toBe('mood=contour&look=merged&pack=elemental&mix=tan:10,forest:10,lime:10,meta-blue:20,plum:50&seed=8&format=16x9&filter=grain&strength=0.4')
     expect(toQuery(state)).toBe(query)
     expect(parseQuery(new URLSearchParams(query))).toEqual(state)
     expect(notes).toEqual([])

@@ -59,7 +59,7 @@ describe('the color percentages control', () => {
       expect(all(html, /--mix-color:(#[0-9A-Fa-f]{6})/g), pack.id).toEqual(hueOrder(pack).map((i) => pack.colors[i].hex))
       expect(html.match(/class="dialkit-slider-wrapper"/g), pack.id).toHaveLength(pack.colors.length)
     }
-    expect(HUE_ORDER.elemental).toEqual(['Tan', 'Lime', 'Forest', 'Meta Blue', 'Plum'])
+    expect(HUE_ORDER.elemental).toEqual(['Tan', 'Forest', 'Lime', 'Meta Blue', 'Plum'])
   })
 
   it('shows each share in whole percents adding up to 100', () => {

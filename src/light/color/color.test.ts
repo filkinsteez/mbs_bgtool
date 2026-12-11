@@ -102,22 +102,22 @@ describe('packs', () => {
     ])
     expect(getPack('bold').colors).toEqual([
       { name: 'Meta Blue', hex: '#0064E0' },
-      { name: 'Cyan', hex: '#1FCDF0' },
+      { name: 'Cyan', hex: '#25C8EE' },
       { name: 'Yellow', hex: '#FFD61E' },
       { name: 'Orange-red', hex: '#FF4F00' },
     ])
     expect(getPack('elemental').colors).toEqual([
       { name: 'Meta Blue', hex: '#0064E0' },
-      { name: 'Lime', hex: '#D6F26C' },
-      { name: 'Forest', hex: '#0F3D33' },
-      { name: 'Tan', hex: '#B8996E' },
-      { name: 'Plum', hex: '#4A0A3C' },
+      { name: 'Lime', hex: '#D4F57A' },
+      { name: 'Forest', hex: '#174A3A' },
+      { name: 'Tan', hex: '#B69D74' },
+      { name: 'Plum', hex: '#410740' },
     ])
     expect(getPack('atmospheric').colors).toEqual([
       { name: 'Meta Blue', hex: '#0064E0' },
-      { name: 'Ice', hex: '#F2F4F7' },
-      { name: 'Steel', hex: '#6A7788' },
-      { name: 'Slate', hex: '#384753' },
+      { name: 'Ice', hex: '#D7E7EE' },
+      { name: 'Steel', hex: '#7CA0B7' },
+      { name: 'Slate', hex: '#53606A' },
       { name: 'Near-black', hex: '#1C2B33' },
     ])
   })

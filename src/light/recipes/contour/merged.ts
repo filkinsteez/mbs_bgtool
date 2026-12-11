@@ -309,7 +309,7 @@ export const contourMerged: RecipeDefinition = {
   mood: 'contour',
   label: 'Merged',
   colorSlots: Array.from({ length: COLORS }, (_, i) => ({ key: `c${i + 1}`, label: `Color ${i + 1}` })),
-  defaultColors: ['#000000', '#0064E0', '#1FCDF0', '#FFD61E', '#FF4F00', '#000000', '#000000', '#000000'],
+  defaultColors: ['#000000', '#0064E0', '#25C8EE', '#FFD61E', '#FF4F00', '#000000', '#000000', '#000000'],
   params,
   fragment: /* glsl */ `
 ${curveLightGlsl(MERGED_LAYOUT)}

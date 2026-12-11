@@ -145,7 +145,7 @@ export function warmToe(hex: string): number {
 
 /** Where Orange-red's own dim tail ends up (linear): the deep red that Yellow's tail also drifts to. */
 const DEEP_RED = [1, 0.02, 0]
-const FOREST = hexToLinear('#0F3D33')
+const FOREST = hexToLinear('#174A3A')
 /** A copper amber (linear) that dim Tan warms toward, so it reads as warm light rather than grey-brown. */
 const COPPER = [1, 0.41, 0.1]
 
@@ -213,9 +213,9 @@ const baseAtLow = (hex: string) => ({ hex, gain: round4((BASE_LIGHTNESS / lightn
  * mauve-grey, over Forest olive and over Plum maroon.
  */
 const BASES_TAIL_MUDDIES: Record<WarmTail, readonly string[]> = {
-  'deep red': ['#0064E0', '#1FCDF0'],
-  forest: ['#4A0A3C'],
-  bright: ['#0064E0', '#1FCDF0', '#0F3D33', '#4A0A3C'],
+  'deep red': ['#0064E0', '#25C8EE'],
+  forest: ['#410740'],
+  bright: ['#0064E0', '#25C8EE', '#174A3A', '#410740'],
 }
 
 /** The share of seeds whose base is a dark color at low light instead of black (pickBase). */

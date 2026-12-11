@@ -496,7 +496,7 @@ const DEEP_RED = '#FF1A00'
 const ORANGE_RED = '#FF4F00'
 
 /** Forest's deep green, which Lime's dim haze turns toward instead of olive. */
-const FOREST = '#0F3D33'
+const FOREST = '#174A3A'
 
 /**
  * Tan's dim haze: a deep amber, then an orange, warmer and purer than dim Tan (which reads
@@ -532,8 +532,8 @@ const TAN_LIFT = 1.3
 const WARM_HAZE: Readonly<Record<string, Pick<ContourLight, 'tail' | 'tailFrom' | 'fall' | 'lift'>>> = {
   '#FFD61E': { tail: [peakColor(ORANGE_RED), peakColor(DEEP_RED)], tailFrom: 1, fall: 1, lift: 1 },
   '#FF4F00': { tail: [peakColor(ORANGE_RED), peakColor(DEEP_RED)], tailFrom: 1, fall: 1, lift: 1 },
-  '#D6F26C': { tail: [halfway('#D6F26C', FOREST), peakColor(FOREST)], tailFrom: null, fall: 1, lift: 1 },
-  '#B8996E': { tail: [peakColor(TAN_DIM), peakColor(TAN_FAINT)], tailFrom: 1, fall: TAN_FALL, lift: TAN_LIFT },
+  '#D4F57A': { tail: [halfway('#D4F57A', FOREST), peakColor(FOREST)], tailFrom: null, fall: 1, lift: 1 },
+  '#B69D74': { tail: [peakColor(TAN_DIM), peakColor(TAN_FAINT)], tailFrom: 1, fall: TAN_FALL, lift: TAN_LIFT },
 }
 
 /** Least Oklab lightness of a color that lights a frame; darker ones (Forest, Plum, Slate, Near-black) are only bases. */

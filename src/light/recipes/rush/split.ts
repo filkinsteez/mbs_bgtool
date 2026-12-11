@@ -16,7 +16,7 @@ export const rushSplit: RecipeDefinition = {
     { key: 'c3', label: 'Color 4' },
     { key: 'ground', label: 'Ground' },
   ],
-  defaultColors: ['#0064E0', '#1FCDF0', '#FFD61E', '#FF4F00', '#0064E0'],
+  defaultColors: ['#0064E0', '#25C8EE', '#FFD61E', '#FF4F00', '#0064E0'],
   params: [
     vector('run', 'Run', 4),
     vector('hook', 'Bend along the flow', 2),

@@ -33,7 +33,7 @@ export const PACKS: readonly ColorPack[] = [
     tagline: 'Blue amplified',
     colors: [
       { name: 'Meta Blue', hex: '#0064E0' },
-      { name: 'Cyan', hex: '#1FCDF0' },
+      { name: 'Cyan', hex: '#25C8EE' },
       { name: 'Yellow', hex: '#FFD61E' },
       { name: 'Orange-red', hex: '#FF4F00' },
     ],
@@ -44,10 +44,10 @@ export const PACKS: readonly ColorPack[] = [
     tagline: 'Blue contextualized',
     colors: [
       { name: 'Meta Blue', hex: '#0064E0' },
-      { name: 'Lime', hex: '#D6F26C' },
-      { name: 'Forest', hex: '#0F3D33' },
-      { name: 'Tan', hex: '#B8996E' },
-      { name: 'Plum', hex: '#4A0A3C' },
+      { name: 'Lime', hex: '#D4F57A' },
+      { name: 'Forest', hex: '#174A3A' },
+      { name: 'Tan', hex: '#B69D74' },
+      { name: 'Plum', hex: '#410740' },
     ],
   },
   {
@@ -56,23 +56,23 @@ export const PACKS: readonly ColorPack[] = [
     tagline: 'Blue distilled',
     colors: [
       { name: 'Meta Blue', hex: '#0064E0' },
-      { name: 'Ice', hex: '#F2F4F7' },
-      { name: 'Steel', hex: '#6A7788' },
-      { name: 'Slate', hex: '#384753' },
+      { name: 'Ice', hex: '#D7E7EE' },
+      { name: 'Steel', hex: '#7CA0B7' },
+      { name: 'Slate', hex: '#53606A' },
       { name: 'Near-black', hex: '#1C2B33' },
     ],
   },
 ]
 
 /**
- * Each pack's colors in hue order, by name, so colors that are neighbours on the color wheel sit next to each other
- * (owner, 2026-11-11, concept file node 193:160): the order of the color rows in the panel and of a link's mix=. The
+ * Each pack's colors in hue order, by name, so every neighboring pair satisfies Saffron's allowed-pair transitions
+ * (owner, 2026-12-10, Figma section 489:16423): the order of the color rows in the panel and of a link's mix=. The
  * pack's own color list keeps its order, which the looks index.
  */
 export const HUE_ORDER: Readonly<Record<PackId, readonly string[]>> = {
   primary: ['White', 'Meta Blue', 'Near-black'],
   bold: ['Meta Blue', 'Cyan', 'Yellow', 'Orange-red'],
-  elemental: ['Tan', 'Lime', 'Forest', 'Meta Blue', 'Plum'],
+  elemental: ['Tan', 'Forest', 'Lime', 'Meta Blue', 'Plum'],
   atmospheric: ['Meta Blue', 'Ice', 'Steel', 'Slate', 'Near-black'],
 }
 

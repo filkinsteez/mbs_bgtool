@@ -43,9 +43,9 @@ export function groundColor(pack: ColorPack, level: number): [number, number, nu
 
 /**
  * How dark a color is, by its hex's Oklab lightness: fully at the first value and under (Near-black), not at all from
- * the second (Meta Blue, Steel and lighter); Slate is mostly dark.
+ * the second (Meta Blue, Steel and lighter); Slate (L = 0.482) is mostly dark.
  */
-const DARK = [0.35, 0.5] as const
+const DARK = [0.45, 0.525] as const
 
 /** How dark a color is (DARK): 1 for Near-black, 0 for Meta Blue and the lighter colors. */
 export const darkness = (c: Pick<StageColor, 'lightness'>): number => 1 - smoothRange(c.lightness, DARK)

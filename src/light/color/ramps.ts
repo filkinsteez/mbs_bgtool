@@ -27,15 +27,15 @@ export const RAMPS: Readonly<Record<string, readonly RampPoint[]>> = {
     [0.93, 0.045, 246],
     [0.99, 0, 245],
   ],
-  // Cyan: deep petrol, teal-blue, Cyan, pale aqua.
-  '#1FCDF0': [
+  // Cyan (Saffron Teal): deep petrol, teal-blue, Cyan, pale aqua.
+  '#25C8EE': [
     [0.12, 0.035, 224],
     [0.32, 0.075, 222],
-    [0.55, 0.11, 219],
-    [0.783, 0.135, 216.6],
-    [0.89, 0.085, 212],
-    [0.96, 0.035, 208],
-    [0.99, 0, 205],
+    [0.55, 0.11, 220],
+    [0.7715, 0.1334, 219],
+    [0.89, 0.085, 214],
+    [0.96, 0.035, 209],
+    [0.99, 0, 206],
   ],
   // Yellow: deep amber, dark gold, gold, Yellow, butter. At its own hue it would go olive and mustard as it dims; at
   // orange hues with the little chroma sRGB has there it goes brown, so the dark end keeps a gold hue near sRGB's edge.
@@ -59,72 +59,73 @@ export const RAMPS: Readonly<Record<string, readonly RampPoint[]>> = {
     [0.91, 0.07, 62],
     [0.99, 0, 70],
   ],
-  // Lime: deep green, green, yellow-green, Lime. At its own hue it would go olive as it dims.
-  '#D6F26C': [
+  // Lime (Saffron): deep green, green, yellow-green, Lime. At its own hue it would go olive as it dims.
+  '#D4F57A': [
     [0.13, 0.035, 148],
     [0.35, 0.1, 143],
-    [0.56, 0.15, 131],
-    [0.76, 0.172, 122],
-    [0.914, 0.162, 119.6],
-    [0.96, 0.08, 116],
+    [0.56, 0.15, 132],
+    [0.76, 0.168, 124],
+    [0.921, 0.154, 121.9],
+    [0.96, 0.08, 118],
     [0.99, 0, 115],
   ],
-  // Forest: Forest, green-teal, pale mint. Brighter at its own low chroma it would go grey-green.
-  '#0F3D33': [
-    [0.12, 0.022, 175],
-    [0.326, 0.052, 175.5],
-    [0.5, 0.08, 177],
-    [0.68, 0.085, 179],
-    [0.84, 0.06, 181],
-    [0.95, 0.025, 183],
-    [0.99, 0, 185],
+  // Forest (Saffron): Forest, green-teal, pale mint. Brighter at its own low chroma it would go grey-green.
+  '#174A3A': [
+    [0.12, 0.025, 170],
+    [0.37, 0.061, 168.9],
+    [0.54, 0.085, 173],
+    [0.7, 0.085, 176],
+    [0.85, 0.06, 179],
+    [0.95, 0.025, 182],
+    [0.99, 0, 184],
   ],
-  // Tan: honey, caramel, Tan, sand, cream. Its dim end keeps a golden hue with more chroma, so it reads honey and
-  // caramel, not grey-brown mud.
-  '#B8996E': [
-    [0.14, 0.03, 62],
-    [0.36, 0.08, 66],
-    [0.53, 0.09, 70],
-    [0.701, 0.069, 75.3],
-    [0.85, 0.045, 80],
+  // Tan (Saffron Sand): honey, caramel, Tan, sand, cream. Its dim end keeps a golden hue with more chroma, so it reads
+  // honey and caramel, not grey-brown mud.
+  '#B69D74': [
+    [0.14, 0.03, 64],
+    [0.36, 0.078, 68],
+    [0.53, 0.085, 73],
+    [0.7081, 0.0632, 79.8],
+    [0.85, 0.042, 82],
     [0.95, 0.02, 84],
     [0.99, 0, 85],
   ],
-  // Plum: Plum, magenta-plum, orchid, mauve, pale pink-mauve (the purple bleed the owner liked).
-  '#4A0A3C': [
-    [0.12, 0.045, 337],
-    [0.286, 0.11, 338.8],
-    [0.45, 0.15, 340],
-    [0.62, 0.13, 336],
-    [0.76, 0.095, 328],
-    [0.88, 0.055, 321],
+  // Plum (Saffron): Plum, magenta-plum, orchid, mauve, pale pink-mauve (the purple bleed the owner liked).
+  '#410740': [
+    [0.12, 0.045, 329],
+    [0.2692, 0.1113, 328.9],
+    [0.45, 0.15, 332],
+    [0.62, 0.13, 330],
+    [0.76, 0.095, 325],
+    [0.88, 0.055, 320],
     [0.97, 0.018, 316],
     [0.99, 0, 315],
   ],
-  // Ice: a near-neutral cool grey all the way.
-  '#F2F4F7': [
-    [0.12, 0.004, 258],
-    [0.5, 0.005, 258],
-    [0.966, 0.005, 258.3],
-    [0.995, 0, 258],
+  // Ice (Saffron Mist): cool airy mist blue-grey.
+  '#D7E7EE': [
+    [0.12, 0.008, 226],
+    [0.5, 0.016, 226],
+    [0.78, 0.02, 226],
+    [0.9181, 0.0196, 225.7],
+    [0.995, 0, 226],
   ],
-  // Steel: a blue grey, the bluest of the greys.
-  '#6A7788': [
-    [0.12, 0.02, 264],
-    [0.35, 0.036, 262],
-    [0.565, 0.031, 255.2],
-    [0.76, 0.034, 260],
-    [0.9, 0.022, 262],
-    [0.99, 0, 262],
+  // Steel (Saffron): soft steel blue.
+  '#7CA0B7': [
+    [0.12, 0.02, 239],
+    [0.35, 0.042, 238],
+    [0.55, 0.052, 237],
+    [0.6872, 0.0522, 236.6],
+    [0.86, 0.032, 236],
+    [0.99, 0, 236],
   ],
-  // Slate: a grey between blue and teal.
-  '#384753': [
-    [0.12, 0.018, 240],
-    [0.39, 0.028, 242.6],
-    [0.6, 0.032, 236],
-    [0.8, 0.026, 232],
-    [0.95, 0.012, 230],
-    [0.99, 0, 230],
+  // Slate (Saffron): cool slate grey.
+  '#53606A': [
+    [0.12, 0.016, 241],
+    [0.35, 0.022, 241],
+    [0.4816, 0.0228, 241.1],
+    [0.68, 0.026, 238],
+    [0.86, 0.018, 235],
+    [0.99, 0, 232],
   ],
   // Near-black: a teal grey, the greenest of the greys. Under its hex it dims in its own hue, as its light does, so a
   // dimmed Near-black still reads as Near-black, not Slate.

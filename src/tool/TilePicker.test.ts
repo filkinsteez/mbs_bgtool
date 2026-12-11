@@ -94,7 +94,7 @@ describe('panel tiles', () => {
 
   it('have a picture for every option', () => {
     const pictures = (['contour', 'sunset'] as const).flatMap((mood) => (MOOD_CHOICES[mood] ?? []).map((_, index) => choicePicture(mood, index)))
-    expect(pictures).toEqual([1, 2, 3].map((n) => `/panel/contour-choice-${n}.webp`).concat([1, 2, 3].map((n) => `/panel/sunset-choice-${n}.webp`)))
+    expect(pictures).toEqual([1, 2, 3].map((n) => `/panel/contour-choice-${n}.webp`).concat([1, 2, 3, 4].map((n) => `/panel/sunset-choice-${n}.webp`)))
     expect(pictures.filter((src) => !existsSync(path.join(process.cwd(), 'public', src)))).toEqual([])
   })
 })

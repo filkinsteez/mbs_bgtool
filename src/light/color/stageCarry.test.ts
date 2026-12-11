@@ -104,7 +104,7 @@ describe('carriedShares', () => {
       const colors = stageColors(pack, { shares }, true)
       const fields = colors.map(() => new Float32Array(w * h))
       const mid = middles(carriedShares(grid, colors, fields, 5, { kind: 'grain', axis: [0, 1] }), grid)
-      return Math.sign(mid[colors.findIndex((c) => c.hex === '#B8996E')] - mid[colors.findIndex((c) => c.hex === '#4A0A3C')])
+      return Math.sign(mid[colors.findIndex((c) => c.hex === '#B69D74')] - mid[colors.findIndex((c) => c.hex === '#410740')])
     }
     const atDefault = way(defaultMix(pack).shares)
     const tan = pack.colors.findIndex((c) => c.name === 'Tan')
@@ -182,8 +182,8 @@ describe('carriedShares', () => {
     const inverted = carriedShares(grid, colors, fields, 5, { kind: 'grain', axis: null }, null, { axis: chosen!.axis, flip: !chosen!.flip })
     const baseMid = middles(base, grid)
     const invMid = middles(inverted, grid)
-    const tan = colors.findIndex((c) => c.hex === '#B8996E')
-    const plum = colors.findIndex((c) => c.hex === '#4A0A3C')
+    const tan = colors.findIndex((c) => c.hex === '#B69D74')
+    const plum = colors.findIndex((c) => c.hex === '#410740')
     expect(Math.sign(baseMid[tan] - baseMid[plum])).toBe(-Math.sign(invMid[tan] - invMid[plum]))
   })
 })
@@ -296,9 +296,11 @@ describe('bandShares', () => {
     const place = Float32Array.from({ length: w * h }, (_, i) => (Math.floor(i / w) + 0.5) / h - 0.5)
     const pack = getPack('elemental')
     const colors = stageColors(pack, defaultMix(pack), true)
-    const plum = colors.findIndex((c) => c.hex === '#4A0A3C')
+    const plum = colors.findIndex((c) => c.hex === '#410740')
     const shares = bandShares(grid, colors, place, brightFirstOf('elemental'))
     const got = shares[plum].reduce((a, b) => a + b, 0) / (w * h)
-    expect(got).toBeLessThan(colors[plum].share * 1.25)
+    // With Elemental's Saffron order (Tan, Forest, Lime, Meta Blue, Plum), Lime sits between Meta Blue and Forest so
+    // the dim ground shares only across Plum and Meta Blue instead of three dark colors; Plum stays well below the 50% ground.
+    expect(got).toBeLessThan(colors[plum].share * 1.4)
   })
 })

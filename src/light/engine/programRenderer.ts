@@ -148,7 +148,7 @@ function prepareStage(
   const designEngine = forDesign(recipeUniforms)
   const exposureScale = 2 ** exposure
   let anchor: ColorStageAnchor | undefined
-  if (settings.anchor) {
+  if (settings.anchor && program.id !== 'sunset.merged') {
     const anchorResolved = resolveScene(program, { ...scene, params: { ...settings.anchor } })
     const anchorCtx = recipeContext(anchorResolved, ctx.aspect)
     const anchorEngine = forDesign(program.uniforms(anchorCtx))
@@ -280,12 +280,17 @@ export class ProgramRenderer {
     const profiler = options.profile ? createProfiler(gpu) : null
     const mark = profiler ?? NO_PROFILE
 
+    const staticTextures: Record<string, Target> = {}
+    for (const [name, spec] of Object.entries(program.textures?.(ctx) ?? {})) {
+      staticTextures[name] = gpu.staticTexture(spec.key, spec.width, spec.height, spec.data)
+    }
+
     // Scattered light first: blurred copies of the recipe's light that its combine function reads.
     const scatter = runScatter(gpu, program, ctx, renderWidth, renderHeight, engine, mark)
     // The shared color stage (scene.colorMix): recolors the scene radiance before post passes and the lens.
     const stage = scene.colorMix ? prepareStage(gpu, program, scene, ctx, scene.colorMix, makeEngine, recipeUniforms, resolved.output.exposure, resolved.lens) : null
     if (stage) stageUniforms = stage.uniforms
-    const recipeTextures = stage ? { ...scatter.textures, ...stage.textures } : scatter.textures
+    const recipeTextures = stage ? { ...staticTextures, ...scatter.textures, ...stage.textures } : { ...staticTextures, ...scatter.textures }
 
     // Lens base (512 px short side; none when bloom and halation are off) and, for recipes with post passes or a
     // reduced radianceScale, the radiance as a texture that the composite samples. Otherwise the base is drawn

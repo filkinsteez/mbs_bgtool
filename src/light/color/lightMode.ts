@@ -6,7 +6,7 @@ import { hueOrder, type ColorPack, type PackId } from './packs'
  * 2026-11-25: "version A behind a 'Light mode' toggle in the Colors card (Primary and Atmospheric only), White/Ice
  * hidden and counted as no color"). Bold and Elemental have none.
  */
-export const LIGHT_GROUNDS: Readonly<Partial<Record<PackId, string>>> = { primary: '#FFFFFF', atmospheric: '#F2F4F7' }
+export const LIGHT_GROUNDS: Readonly<Partial<Record<PackId, string>>> = { primary: '#FFFFFF', atmospheric: '#D7E7EE' }
 
 /** The place of the pack's light ground color in its color list, or -1 for a pack without light mode. */
 export function lightGroundIndex(pack: ColorPack): number {

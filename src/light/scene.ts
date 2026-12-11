@@ -378,6 +378,15 @@ export interface ScatterBlur {
 
 export const MAX_SCATTER_BLURS = 5
 
+export interface RecipeTextureData {
+  /** Cache key so the GPU uploads this texture only once per WebGL context. */
+  key: string
+  width: number
+  height: number
+  /** RGBA float32 texels (width * height * 4), row 0 at the top. */
+  data: Float32Array
+}
+
 /** What the renderer needs to draw a scene. Test programs implement only this. */
 export interface RecipeProgram {
   id: string
@@ -395,6 +404,8 @@ export interface RecipeProgram {
   /** Optional `#define` names for compiling `fragment` for a scene; must match the runtime uniform path bit-for-bit. */
   shaderDefines?: (ctx: RecipeContext) => readonly string[]
   uniforms: (ctx: RecipeContext) => UniformMap
+  /** Optional cached float textures bound by uniform name for every shader pass of this recipe. */
+  textures?: (ctx: RecipeContext) => Readonly<Record<string, RecipeTextureData>>
   /**
    * Scattered light, before post passes and the lens. The engine blurs the
    * light once per entry (up to MAX_SCATTER_BLURS) and calls the fragment's

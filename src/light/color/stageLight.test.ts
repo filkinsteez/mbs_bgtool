@@ -31,7 +31,7 @@ describe("light mode's ground setting", () => {
     expect(lightGroundLevel(primary, { ground: 3 })).toBe(1)
     expect(lightGroundLevel(primary, { ground: Number.NaN })).toBe(0)
     expect(groundColor(primary, 1)).toEqual(hexToLinear('#FFFFFF'))
-    expect(groundColor(atmospheric, 1)).toEqual(hexToLinear('#F2F4F7'))
+    expect(groundColor(atmospheric, 1)).toEqual(hexToLinear('#D7E7EE'))
     expect(groundColor(primary, 0)).toEqual([0, 0, 0])
   })
 

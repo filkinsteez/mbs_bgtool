@@ -250,12 +250,12 @@ describe('a new pack', () => {
 })
 
 describe('hue order', () => {
-  it('names every pack color once, puts Elemental as Tan, Lime, Forest, Meta Blue, Plum, and leaves the pack lists as they are', () => {
+  it('names every pack color once, puts Elemental in Saffron order Tan, Forest, Lime, Meta Blue, Plum, and leaves the pack lists as they are', () => {
     for (const pack of PACKS) {
       expect([...HUE_ORDER[pack.id]].sort()).toEqual(pack.colors.map((color) => color.name).sort())
       expect([...hueOrder(pack)].sort()).toEqual(pack.colors.map((_, i) => i))
     }
-    expect(HUE_ORDER.elemental).toEqual(['Tan', 'Lime', 'Forest', 'Meta Blue', 'Plum'])
+    expect(HUE_ORDER.elemental).toEqual(['Tan', 'Forest', 'Lime', 'Meta Blue', 'Plum'])
     expect(HUE_ORDER.bold).toEqual(['Meta Blue', 'Cyan', 'Yellow', 'Orange-red'])
     expect(HUE_ORDER.atmospheric).toEqual(['Meta Blue', 'Ice', 'Steel', 'Slate', 'Near-black'])
   })
@@ -338,7 +338,7 @@ describe('whole steps', () => {
   it("round the stakeholders' screenshot mix (17, 7, 10, 26, 40) to multiples of 5 by largest remainder", () => {
     const mix = parseMix(elemental, 'tan:17,lime:7,forest:10,meta-blue:26,plum:40')
     const percents = mixPercents(elemental, onSteps(elemental, mix))
-    expect(hueOrder(elemental).map((i) => percents[i])).toEqual([20, 5, 10, 25, 40])
+    expect(hueOrder(elemental).map((i) => percents[i])).toEqual([20, 10, 5, 25, 40])
   })
 
   it('give every color that is on at least one step and keep colors that are off at 0', () => {
@@ -410,8 +410,8 @@ describe('mix in the URL', () => {
     expect(total(mixPercents(bold, thirds))).toBe(100)
     expect(formatMix(bold, thirds)).toBe('cyan:34,yellow:33,orange-red:33')
     const tanUp = setShare(elemental, defaultMix(elemental), at(elemental, 'Tan'), 0.4)
-    expect(formatMix(elemental, tanUp)).toBe('tan:40,lime:7,forest:7,meta-blue:40,plum:6')
-    expect(formatMix(elemental, setStep(elemental, defaultMix(elemental), at(elemental, 'Tan'), 0.4))).toBe('tan:40,lime:5,forest:5,meta-blue:45,plum:5')
+    expect(formatMix(elemental, tanUp)).toBe('tan:40,forest:7,lime:7,meta-blue:40,plum:6')
+    expect(formatMix(elemental, setStep(elemental, defaultMix(elemental), at(elemental, 'Tan'), 0.4))).toBe('tan:40,forest:5,lime:5,meta-blue:45,plum:5')
   })
 
   it('keys each color by its name in lower case with hyphens', () => {
@@ -432,7 +432,7 @@ describe('mix in the URL', () => {
   it('round trips a written mix, and reads the colors in any order', () => {
     const mix = setShare(elemental, setMetaBlue(elemental, defaultMix(elemental), false), at(elemental, 'Lime'), 0.4)
     const text = formatMix(elemental, mix)
-    expect(text).toBe('tan:20,lime:40,forest:20,plum:20')
+    expect(text).toBe('tan:20,forest:20,lime:40,plum:20')
     expect(formatMix(elemental, parseMix(elemental, text))).toBe(text)
     expect(formatMix(elemental, parseMix(elemental, 'plum:20,forest:20,lime:40,tan:20'))).toBe(text)
   })

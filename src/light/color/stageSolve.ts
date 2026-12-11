@@ -2,7 +2,8 @@ import { dimPaths, type DimPoint } from '../engine/dimPath'
 import { meetApart } from '../engine/meet'
 import { defaultMix, META_BLUE_HEX, mixColors, type ColorMix } from './mix'
 import { linearToOklab, oklchToLinear } from './oklab'
-import { hueOrder, type ColorPack } from './packs'
+import type { ColorPack } from './packs'
+import { isSaffronAllowed, saffronOrder } from './saffron'
 import { hexToLinear } from './srgb'
 import { blurGrid, mulberry32, VISIBLE, type FieldWant, type StageField, type StageGrid } from './stageFields'
 
@@ -70,8 +71,11 @@ export interface StageColor {
   defaultShare: number
   /** The asked share, of the colors that are on. */
   share: number
-  /** Its place in the pack's hue order (HUE_ORDER in packs.ts); colors one place apart are neighbours (neighbourPairs). */
+  /** Its place in the active Saffron-valid order (0..K-1); used by carriedShares/bandShares and neighbourPairs. */
   packIndex: number
+  /** Pack id and color name for Saffron allowed-pair checks. */
+  packId: ColorPack['id']
+  name: string
 }
 
 const toUnit = (c: readonly number[]): [number, number, number] => {
@@ -101,28 +105,32 @@ function heldUntilTurn(path: DimPoint[], from: number | undefined): DimPoint[] {
 export function stageColors(pack: ColorPack, mix: ColorMix, byParts = false): StageColor[] {
   const defaults = defaultMix(pack).shares
   const on = mixColors(pack, mix)
-  const hues = hueOrder(pack)
+  const activeIndices = on.map(({ color }) => pack.colors.indexOf(color))
+  const ordered = saffronOrder(pack, activeIndices)
   const paths = dimPaths(on.map(({ color }) => color.hex))
   const base = on.map(({ color, share }) => {
     const linear = hexToLinear(color.hex)
     const [L, a, b] = linearToOklab(linear)
     const chroma = Math.hypot(a, b)
     const hue = ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360
-    const dark = L < 0.45
+    const dark = L < 0.5
     const warm = !dark && chroma > 0.04 && hue >= 20 && hue <= 140
     // Light colors only read as themselves where the design is about as light: Yellow, Lime, Tan, Ice, and Cyan.
     const brightOnly = !dark && ((warm && L >= 0.6 && hue >= 60) || chroma < 0.02 || (!warm && L >= 0.7))
+    const colorIndex = pack.colors.indexOf(color)
     return {
       hex: color.hex,
+      name: color.name,
+      packId: pack.id,
       unit: toUnit(linear),
       lightness: L,
       chroma,
       hue,
       group: (dark ? 'dark' : warm ? 'warm' : 'cool') as StageColor['group'],
       brightOnly,
-      defaultShare: defaults[pack.colors.indexOf(color)],
+      defaultShare: defaults[colorIndex],
       share,
-      packIndex: hues.indexOf(pack.colors.indexOf(color)),
+      packIndex: ordered.indexOf(colorIndex),
     }
   })
   return base.map((c, index) => {
@@ -145,6 +153,8 @@ export function stageColors(pack: ColorPack, mix: ColorMix, byParts = false): St
     const turn: [number, number] = kind === KIND_TO_NEIGHBOR ? (byParts ? [0.06, 0.14] : [0.08, 0.12]) : dim ? DIM_TURN : [0, 0]
     return {
       hex: c.hex,
+      name: c.name,
+      packId: c.packId,
       unit: c.unit,
       lightness: c.lightness,
       chroma: c.chroma,
@@ -926,8 +936,9 @@ export function farHuePairs(colors: readonly StageColor[]): number {
   return bits
 }
 
-/** Whether two colors sit next to each other in the pack's hue order (a color switched off doesn't join its two sides). */
-export const areNeighbours = (a: StageColor, b: StageColor): boolean => Math.abs(a.packIndex - b.packIndex) === 1
+/** Whether two colors sit next to each other in the active Saffron order and their transition is Saffron-allowed. */
+export const areNeighbours = (a: StageColor, b: StageColor): boolean =>
+  Math.abs(a.packIndex - b.packIndex) === 1 && isSaffronAllowed(a.packId, a.name, b.name)
 
 /** Pairs of colors that are neighbours in the pack's hue order, as bits like farPairs: they hand over through the hue between them. */
 export function neighbourPairs(colors: readonly StageColor[]): number {

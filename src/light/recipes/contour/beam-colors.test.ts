@@ -38,6 +38,7 @@ describe('contourLightOptions', () => {
     ])
     expect(options('atmospheric')).toEqual([
       ['Ice', 'Steel', 'Near-black'],
+      ['Steel', 'Steel', 'Near-black'],
       ['Ice', 'Meta Blue', 'Near-black'],
       ['Meta Blue', 'Meta Blue', 'Near-black'],
     ])

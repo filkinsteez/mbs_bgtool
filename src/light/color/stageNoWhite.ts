@@ -15,8 +15,8 @@ import type { StageColor } from './stageSolve'
  * their share, and light mode's White or Ice ground counts as White on.
  */
 
-/** The colors whose swatch is white or nearly (White, Ice): with either on, bright light may go white. */
-const WHITE_HEXES = new Set(['#FFFFFF', '#F2F4F7'])
+/** The colors whose swatch is white or nearly (White, Ice/Mist): with either on, bright light may go white. */
+const WHITE_HEXES = new Set(['#FFFFFF', '#D7E7EE'])
 /** Oklab L over which a color counts as light: Cyan (0.78) counts 0.89, Yellow and Lime in full, Tan (0.70) not. */
 const LIGHT_COLOR = [0.72, 0.8] as const
 /**
@@ -165,7 +165,7 @@ export function noWhiteRamp(ramp: readonly RampPoint[], amount: number): readonl
 export const NO_WHITE_GLSL = /* glsl */ `
 uniform vec4 uMixNoWhite;
 
-// White's and Ice's share of the pixel (their own luminance is over 0.95 cubed): there the light keeps its white.
+// White's and Ice/Mist's share of the pixel (their own lightness cubed is over 0.75): there the light keeps its white.
 float noWhiteWhiteShare(vec4 fa, vec4 fb) {
   float total = 0.0;
   float white = 0.0;
@@ -173,7 +173,7 @@ float noWhiteWhiteShare(vec4 fa, vec4 fb) {
     if (k >= uMixCount) continue;
     float f = max(mixFieldValue(int(uMixField[k].x + 0.5), fa, fb), 0.0);
     total += f;
-    if (uMixField[k].z > 0.857) white += f;
+    if (uMixField[k].z > 0.75) white += f;
   }
   return total > 1e-9 ? white / total : 0.0;
 }

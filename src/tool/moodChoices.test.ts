@@ -7,9 +7,10 @@ const contour = MOOD_CHOICES.contour ?? []
 const sunset = MOOD_CHOICES.sunset ?? []
 
 describe('the options under the Mood tiles', () => {
-  it('are three for Contour under Shape and three for Sunrise under Position, and none for Rush', () => {
+  it('are three for Contour under Shape and four for Sunrise under Position, and none for Rush', () => {
     expect(contour).toHaveLength(3)
-    expect(sunset).toHaveLength(3)
+    expect(sunset).toHaveLength(4)
+    expect(sunset.map((choice) => choice.name)).toEqual(['Top Arch', 'Crossover', 'Outer Curve', 'Inner Sweep'])
     expect(MOOD_CHOICES.rush).toBeUndefined()
     expect(CHOICE_TITLES).toEqual({ contour: 'Shape', sunset: 'Position' })
   })
@@ -25,24 +26,21 @@ describe('the options under the Mood tiles', () => {
     }
   })
 
-  it("leave Contour's light at each seed's own place, so picking one clears a dragged line", () => {
+  it("leave Contour's and Sunrise's light at each seed's own crop, so picking one clears a dragged line", () => {
     expect(contour.map((choice) => choice.drag)).toEqual([undefined, undefined, undefined])
+    expect(sunset.map((choice) => choice.drag)).toEqual([undefined, undefined, undefined, undefined])
   })
 
   it('ring the option whose seed and line the picture has, and none after Shuffle, a drag or a reset light', () => {
-    const lineless = sunset.find((choice) => !choice.drag)!
-    const lined = sunset.find((choice) => choice.drag)!
+    const first = sunset[0]
     const otherSeed = [...Array(SEED_MAX).keys()].map((i) => i + 1).find((seed) => sunset.every((choice) => choice.seed !== seed))!
-    expect(shownChoice('sunset', lineless.seed, undefined)).toBe(lineless)
-    expect(shownChoice('sunset', lined.seed, lined.drag)).toBe(lined)
-    expect(shownChoice('sunset', lined.seed, { from: [...lined.drag!.from], to: [...lined.drag!.to] })).toBe(lined)
-    expect(shownChoice('sunset', otherSeed, lined.drag)).toBeNull()
-    expect(shownChoice('sunset', lineless.seed, { from: [0.4, 0.9], to: [0.6, 0.1] })).toBeNull()
-    expect(shownChoice('sunset', lined.seed, { from: lined.drag!.from, to: [lined.drag!.to[0] + 0.01, lined.drag!.to[1]] })).toBeNull()
-    expect(shownChoice('sunset', lined.seed, undefined)).toBeNull()
+    expect(shownChoice('sunset', first.seed, undefined)).toBe(first)
+    expect(shownChoice('sunset', sunset[3].seed, undefined)).toBe(sunset[3])
+    expect(shownChoice('sunset', otherSeed, undefined)).toBeNull()
+    expect(shownChoice('sunset', first.seed, { from: [0.4, 0.9], to: [0.6, 0.1] })).toBeNull()
     expect(shownChoice('contour', contour[0].seed, undefined)).toBe(contour[0])
     expect(shownChoice('contour', contour[0].seed, { from: [0.5, 0.5], to: [0.9, 0.5] })).toBeNull()
-    expect(shownChoice('rush', lineless.seed, undefined)).toBeNull()
+    expect(shownChoice('rush', first.seed, undefined)).toBeNull()
   })
 
   it('open from a link with the same option ringed, as the seed and line in the link carry it', () => {

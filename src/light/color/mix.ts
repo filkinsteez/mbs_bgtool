@@ -312,9 +312,19 @@ export function mixKey(color: PackColor): string {
   return color.name.toLowerCase().replace(/\s+/g, '-')
 }
 
+/** Alternative Saffron color slugs accepted by `parseMix` alongside the canonical pack slugs. */
+const MIX_KEY_ALIASES: Readonly<Record<string, string>> = {
+  teal: 'cyan',
+  orange: 'orange-red',
+  sand: 'tan',
+  mist: 'ice',
+  'meta-gray': 'near-black',
+}
+
 /**
  * Reads `mix=`: each color that is on as its key and whole percent ("meta-blue:25,cyan:75"), in any order; colors it
- * doesn't name are off. Missing, unreadable, or not a valid mix for the pack gives the pack's default mix.
+ * doesn't name are off. Accepts Saffron aliases ("teal", "mist", "sand", "meta-gray", "orange") for backward and
+ * forward compatibility. Missing, unreadable, or not a valid mix for the pack gives the pack's default mix.
  */
 export function parseMix(pack: ColorPack, param: string | null | undefined): ColorMix {
   if (!param) return defaultMix(pack)
@@ -322,7 +332,8 @@ export function parseMix(pack: ColorPack, param: string | null | undefined): Col
   const named = new Set<number>()
   for (const part of param.split(',')) {
     const match = /^([a-z-]+):(\d{1,3})$/.exec(part.trim())
-    const index = match ? pack.colors.findIndex((color) => mixKey(color) === match[1]) : -1
+    const slug = match ? (MIX_KEY_ALIASES[match[1]] ?? match[1]) : ''
+    const index = match ? pack.colors.findIndex((color) => mixKey(color) === slug) : -1
     if (!match || index < 0 || named.has(index)) return defaultMix(pack)
     named.add(index)
     shares[index] = Number(match[2])

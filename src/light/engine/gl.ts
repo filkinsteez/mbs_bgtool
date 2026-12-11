@@ -99,6 +99,7 @@ export class Gpu {
   /** Oldest release first. */
   private readonly freeTargets: Target[] = []
   private readonly liveTargets = new Set<Target>()
+  private readonly staticTargets = new Map<string, Target>()
   private readonly releasedAt = new Map<Target, number>()
   /** Target formats whose framebuffers have been checked once; the check waits for the GPU, so it isn't repeated. */
   private readonly checkedFormats = new Set<string>()
@@ -458,11 +459,25 @@ export class Gpu {
     return out
   }
 
+  /** Uploads a static RGBA float texture once per cache key and keeps it until dispose(). */
+  staticTexture(key: string, width: number, height: number, data: Float32Array): Target {
+    const existing = this.staticTargets.get(key)
+    if (existing) return existing
+    const gl = this.gl
+    const target = this.createTarget(width, height, 'rgba16f')
+    gl.bindTexture(gl.TEXTURE_2D, target.texture)
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA, gl.FLOAT, data)
+    gl.bindTexture(gl.TEXTURE_2D, null)
+    this.staticTargets.set(key, target)
+    return target
+  }
+
   dispose(): void {
     const gl = this.gl
-    for (const target of [...this.freeTargets, ...this.liveTargets]) this.destroyTarget(target)
+    for (const target of [...this.freeTargets, ...this.liveTargets, ...this.staticTargets.values()]) this.destroyTarget(target)
     this.freeTargets.length = 0
     this.liveTargets.clear()
+    this.staticTargets.clear()
     for (const program of this.programs.values()) gl.deleteProgram(program.program)
     this.programs.clear()
     for (const { program, fragment } of this.pending.values()) {

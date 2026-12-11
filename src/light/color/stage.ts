@@ -19,6 +19,7 @@ import { lightCounts, lightGroundLevel, lightModeUniforms } from './stageLight'
 import { blurGrid, buildFields, COVERAGE_SPLIT, GRID_SHORT, gridSize, lightSlope, lookParts, makeNoise, mulberry32, VISIBLE, type StageField, type StageGrid } from './stageFields'
 import { assignFields, colorFields, coloredByParts, farPairs, guardedParts, KIND_DARK, KIND_PLAIN, KIND_TO_NEIGHBOR, lightPartHolds, neighbourPairs, softFields, solveWeights, stageColors, stageDimPaths, STAGE_SHARPNESS, type StageColor } from './stageSolve'
 import { noWhiteAmount, noWhiteRamp, noWhiteUniforms } from './stageNoWhite'
+import { prepareSunsetSymbolStage } from './sunsetStage'
 
 /**
  * The pack every design is drawn in while the color stage is on, so one mood, seed, drag and format give one
@@ -447,6 +448,7 @@ function designKey(input: Pick<ColorStageInput, 'program' | 'ctx' | 'exposureSca
  * when only the mix changes), so the renderer can leave out the scattered light for the design frame.
  */
 export function colorStageNeedsDesign(program: RecipeProgram, ctx: RecipeContext, exposureScale: number): boolean {
+  if (program.id === 'sunset.merged') return false
   return !designs.has(designKey({ program, ctx, exposureScale }))
 }
 
@@ -552,6 +554,11 @@ function computeSolved(
 /** The stage for one render: reads the design once per seed, drag and format, and solves the weights once per mix. */
 export function prepareColorStage(input: ColorStageInput): PreparedColorStage | null {
   const id = input.program.id
+  if (id === 'sunset.merged') {
+    const { prepared, report } = prepareSunsetSymbolStage(input, COLOR_DESIGN_PACK)
+    lastReport = report
+    return prepared
+  }
   const anchor = input.anchor
   // Contour's outline and hot spot stay still while the light grows along its path, so motion frames keep the full
   // path's spatial color shares directly instead of re-solving outlinePlace/flip per partial frame.

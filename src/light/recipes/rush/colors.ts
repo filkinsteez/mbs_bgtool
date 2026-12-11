@@ -23,7 +23,7 @@ export const DIM_STEPS = 3
  * Fixed stand-in colors per role, by place in the spectrum: the layout's luminance comes from these, whatever the list,
  * so the light and dark layout is the same in every pack and mix. They are Bold's colors at the default mix.
  */
-const STAND_INS = ['#0064E0', '#1FCDF0', '#FFD61E', '#FF4F00']
+const STAND_INS = ['#0064E0', '#25C8EE', '#FFD61E', '#FF4F00']
 const STAND_IN_CELLS = [0, 0.5, 2 / 3, 5 / 6, 1]
 
 export interface RushColors {
