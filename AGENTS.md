@@ -108,24 +108,29 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
 - Boundaries between colors are organic. They curve, drift and change
   softness along their length, and neighbouring boundaries are not
   parallel. No straight, ruler-like or evenly spaced boundaries.
-- Use the exact pack hexes from Figma slide 33:200. Packs never mix.
-  Each pack's colors go in hue order, so colors that are neighbours on
-  the color wheel sit next to each other (owner, 2026-11-11, concept
-  file node 193:160: "Order the bands by hue, and every blend stays
-  clean"). The pictures and the color slider use this order, and the
-  pack strips match it. Elemental no longer starts with Meta Blue;
-  Atmospheric steps through lightness.
-  - Bold: Meta Blue `#0064E0`, Cyan `#1FCDF0`, Yellow `#FFD61E`,
+- Pack hexes and hue order were updated on 2026-12-10 (owner, Figma
+  section `489:16423`) to match Saffron's hexes and allowed transition
+  pairs (`src/light/color/packs.ts`, `src/light/color/saffron.ts`).
+  Packs never mix.
+  - Primary: White `#FFFFFF`, Meta Blue `#0064E0`, Near-black `#1C2B33`
+  - Atmospheric: Meta Blue `#0064E0`, Ice `#D7E7EE`, Steel `#7CA0B7`,
+    Slate `#53606A`, Near-black `#1C2B33`
+  - Elemental: Tan `#B69D74`, Forest `#174A3A`, Lime `#D4F57A`,
+    Meta Blue `#0064E0`, Plum `#410740`
+  - Bold: Meta Blue `#0064E0`, Cyan `#25C8EE`, Yellow `#FFD61E`,
     Orange-red `#FF4F00`
-  - Elemental: Tan `#B8996E`, Lime `#D6F26C`, Forest `#0F3D33`,
-    Meta Blue `#0064E0`, Plum `#4A0A3C`
-  - Atmospheric: Meta Blue `#0064E0`, Ice `#F2F4F7`, Steel `#6A7788`,
-    Slate `#384753`, Near-black `#1C2B33`
-  - Primary (owner, 2026-11-12, concept file node 188:68; first in the
-    panel, while a plain link still opens on Bold): White `#FFFFFF`, Meta
-    Blue `#0064E0`, Near-black `#1C2B33`, in lightness order. Its White and
-    Near-black have their own ramps, so Near-black deepens through
-    slate-blue, not teal, and Atmospheric's Near-black is unchanged.
+  - When middle colors are off, active colors reorder to avoid Saffron's
+    disallowed pairs (for example Bold without Cyan orders Meta Blue,
+    Orange-red, Yellow; Atmospheric avoids Meta Blue beside Slate).
+- Sunrise (`sunset.merged`, updated 2026-12-10/11, Figma `469:6` and
+  `469:7`): built from broadly blurred 10:1 crops of the official Meta
+  symbol (`src/light/recipes/sunset/symbolField.ts`, `symbolCrops.ts`,
+  `src/light/color/sunsetStage.ts`), using pack-only Oklab transitions
+  sized by the sliders with Contour-style dragging (the crop stays
+  anchored while short drags hug a stretch of the symbol curve and long
+  drags open to the full sweep). Sunrise has four single-row Position
+  tiles (`Arch`, `Cross`, `Outer`, `Inner`, seeds 1–4) covering four
+  distinct quadrants, plus Shuffle across 24 curated 10:1 crops.
 - Colors that are neighbours in the hue order blend through the color
   between them, as on the owner's slide (owner, 2026-11-11): Cyan fades
   through green into Yellow, and Meta Blue through indigo into Plum. The
@@ -355,7 +360,9 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
   whichever pack is picked. No free color pickers: Colors shows each pack
   as a strip of its exact hexes, and you pick a pack. The strips sit in two
   rows of two (owner, 2026-11-13: "can you make the color palettes 2 rows
-  of 2?"). Every option's name
+  of 2?"), with Primary and Atmospheric on the top row and Elemental and
+  Bold on the bottom row while a plain link still opens on Bold (owner,
+  2026-12-11). Every option's name
   shows under its picture or strip, and inside the Filter options. The
   Filter options are rectangles of equal width that fill their row
   (owner, 2026-11-11: "can we have these be rectangular so they split the
@@ -537,6 +544,18 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
     `src/light/color/stageCarry.ts`), and `motionPace.ts` uses monotone
     cubic Hermite interpolation between pre-pass knots so speed changes
     smoothly instead of stepping.
+  - Timeline redesign (owner, 2026-12-09 and 2026-12-10: "make the
+    timeline look more like a timeline instead of slider", inline
+    duration box rather than a dropdown, and no keyframe handles so
+    changing duration rescales the timeline): a 44 px dark bar under
+    the image with Play/Pause and a Loop toggle on the left, a time
+    ruler with whole-second labels and sub-second ticks over a clean
+    lane with second gridlines and a vertical playhead needle in the
+    center, and an inline numeric duration box on the right (`5 s` by
+    default, `1`–`30 s`). Changing duration updates the ruler
+    timescale, playback, and Export video (`round(duration * 30)`
+    frames, keeping the 80% growth / 20% hold ratio: `4 s` + `1 s` at
+    `5 s`).
   - `scripts/light/motion-check.mjs` drives the timeline and Export video
     in Chrome and checks them; it needs `SHOW_MOTION` on.
 - Brief: `docs/light/BRIEF.md`. Roadmap: `docs/light/ROADMAP.md`.

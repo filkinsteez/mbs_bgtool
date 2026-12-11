@@ -3,9 +3,9 @@ import { exportFileName, exportSize, LightRenderer, type ExportRequest, type Pac
 import { frameAspect, type FrameSize } from '@/light/engine/frame'
 import type { LightDrag } from './controls'
 import { controlNameParts, download, type NamedControls } from './exportImage'
-import { MOTION_FPS, MOTION_FRAMES, MOTION_SECONDS, startShare } from './motion'
+import { MOTION_FPS, motionFrames, startShare } from './motion'
 import { drawPixelsWith, keepPace, keptPace, measurePace, nextTask, paceKey, renderWhenReady, throwIfAborted, type DrawPixels } from './motionPace'
-import { lineAtTime } from './motionTimeline'
+import { clampDuration, lineAtTime, revealDuration, TIMELINE_SECONDS } from './motionTimeline'
 
 /**
  * The video's long side in pixels. A 4K video at the export's 2x takes up to 0.6 s a frame in Contour, about three times
@@ -28,8 +28,6 @@ const KEY_EVERY = 2 * MOTION_FPS
 const MAX_QUEUE = 3
 /** The share of the progress bar the pre-pass takes when the timeline hasn't measured the pace already. */
 const PACE_SHARE = 0.05
-/** Frames drawn: the growth's frames and the first frame of the hold; the rest of the hold repeats that frame. */
-const DRAWN_FRAMES = MOTION_SECONDS * MOTION_FPS + 1
 
 /**
  * H.264 levels by the largest frame (macroblocks) and the most macroblocks a second (H.264 table A-1), from 4.2, whose
@@ -119,6 +117,8 @@ export interface VideoRequest {
   /** The image export's size in pixels, which sets the video's shape. */
   frame: FrameSize
   fileName: string
+  /** Total duration of the clip in seconds; defaults to TIMELINE_SECONDS (5 s). */
+  duration?: number
   signal?: AbortSignal
   /** The share of the export done, 0 to 1. */
   onProgress?: (done: number) => void
@@ -177,13 +177,19 @@ async function encoderConfig(width: number, height: number, deps: VideoDeps): Pr
 /**
  * Renders the timeline's motion offscreen frame by frame, frame k at k / MOTION_FPS seconds on the timeline
  * (`lineAtTime`), in the export's shape up to VIDEO_LONG_SIDE and at 2x, encodes it as H.264 with the browser's
- * VideoEncoder and writes an MP4 of MOTION_FRAMES frames at MOTION_FPS: the growth over MOTION_SECONDS, then the full
- * line. Saves it under `fileName`. An aborted signal stops it with an AbortError and saves nothing.
+ * VideoEncoder and writes an MP4 of `round(duration * MOTION_FPS)` frames at MOTION_FPS: the growth over 80% of
+ * `duration` (`revealDuration`), then the full line held for the rest of `duration`. Saves it under `fileName`. An
+ * aborted signal stops it with an AbortError and saves nothing.
  */
 export async function exportVideo(request: VideoRequest, deps: VideoDeps = BROWSER): Promise<VideoOutcome> {
   const started = performance.now()
   const { signal } = request
   const progress = request.onProgress ?? (() => {})
+  const durationSeconds = clampDuration(request.duration ?? TIMELINE_SECONDS)
+  const revealEnd = revealDuration(durationSeconds)
+  const totalFrames = motionFrames(durationSeconds)
+  const growthFrames = Math.min(totalFrames, Math.ceil(revealEnd * MOTION_FPS - 1e-9))
+  const drawnFrames = Math.min(totalFrames, growthFrames + 1)
   const { width, height } = videoSize(request.frame)
   const aspect = frameAspect(request.frame.width, request.frame.height)
   throwIfAborted(signal)
@@ -233,7 +239,7 @@ export async function exportVideo(request: VideoRequest, deps: VideoDeps = BROWS
         }),
       )
 
-    for (let k = 0; k < MOTION_FRAMES; k++) {
+    for (let k = 0; k < totalFrames; k++) {
       await nextTask()
       throwIfAborted(signal)
       if (failure) throw failure
@@ -241,11 +247,11 @@ export async function exportVideo(request: VideoRequest, deps: VideoDeps = BROWS
       const timestamp = Math.round(seconds * 1e6)
       const duration = Math.round(((k + 1) / MOTION_FPS) * 1e6) - timestamp
       let frame: VideoFrame
-      if (seconds < MOTION_SECONDS) {
-        await drawer.draw(request.sceneAt(lineAtTime(request.line, pace, seconds)))
+      if (seconds < revealEnd - 1e-9) {
+        await drawer.draw(request.sceneAt(lineAtTime(request.line, pace, seconds, durationSeconds)))
         frame = drawer.frame(timestamp, duration)
       } else if (!hold) {
-        await drawer.draw(request.sceneAt(lineAtTime(request.line, pace, seconds)))
+        await drawer.draw(request.sceneAt(lineAtTime(request.line, pace, seconds, durationSeconds)))
         hold = drawer.frame(timestamp, duration)
         frame = drawer.copy(hold, timestamp, duration)
       } else {
@@ -257,7 +263,7 @@ export async function exportVideo(request: VideoRequest, deps: VideoDeps = BROWS
         frame.close()
       }
       while (encoder.encodeQueueSize > MAX_QUEUE && !failure) await nextTask()
-      progress(paceShare + (1 - paceShare) * 0.99 * (Math.min(k + 1, DRAWN_FRAMES) / DRAWN_FRAMES))
+      progress(paceShare + (1 - paceShare) * 0.99 * (Math.min(k + 1, drawnFrames) / drawnFrames))
     }
     await encoder.flush()
     await muxing
@@ -268,7 +274,7 @@ export async function exportVideo(request: VideoRequest, deps: VideoDeps = BROWS
     if (!buffer) throw new Error('The MP4 writer returned no file.')
     deps.save(new Blob([buffer], { type: 'video/mp4' }), request.fileName)
     progress(1)
-    return { fileName: request.fileName, width, height, frames: MOTION_FRAMES, codec: config.codec, quantizer, bytes: buffer.byteLength, ms: performance.now() - started }
+    return { fileName: request.fileName, width, height, frames: totalFrames, codec: config.codec, quantizer, bytes: buffer.byteLength, ms: performance.now() - started }
   } catch (error) {
     if (output.state === 'pending' || output.state === 'started') await output.cancel().catch(() => undefined)
     throw error

@@ -145,7 +145,7 @@ describe('MCP links, origin checks, variants, and diffs', () => {
   })
 
   it('reject unsupported packs, colors, and mood/filter-specific controls with actionable alternatives', () => {
-    expect(() => makeLink({ pack: 'neon' })).toThrow('Unknown color pack "neon". Valid packs are Primary, Bold, Elemental and Atmospheric.')
+    expect(() => makeLink({ pack: 'neon' })).toThrow('Unknown color pack "neon". Valid packs are Primary, Atmospheric, Elemental and Bold.')
     expect(() => makeLink({ mood: 'aurora' })).toThrow('Unknown mood "aurora". Valid moods are Sunrise, Contour and Rush.')
     expect(() => makeLink({ mix: { Plum: 50, Cyan: 50 } })).toThrow('Bold has no color named "Plum". Valid colors in Bold are Meta Blue, Cyan, Yellow and Orange-red.')
     expect(() => makeLink({ mix: { 'Meta Blue': 100 } })).toThrow('The mix needs at least 2 colors above 0%: one color can have at most 90% of the picture.')

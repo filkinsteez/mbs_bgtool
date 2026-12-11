@@ -142,7 +142,7 @@ export const exportBackgroundInputSchema = z.object({
 export const resolvedSettingsOutputSchema = z.object({
   mood: z.enum(['Sunrise', 'Contour', 'Rush']),
   option: z.string().nullable(),
-  pack: z.enum(['Primary', 'Bold', 'Elemental', 'Atmospheric']),
+  pack: z.enum(['Primary', 'Atmospheric', 'Elemental', 'Bold']),
   mix: z.record(z.string(), z.number()),
   isDefaultMix: z.boolean(),
   lightMode: z.boolean(),

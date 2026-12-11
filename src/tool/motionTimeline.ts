@@ -4,42 +4,155 @@ import { shareAt, type Pace } from './motionPace'
 import { toQuery, type ToolState } from './state'
 
 /**
- * The timeline under the preview (owner, 2026-11-30: "for motion i think we need a timeline and path"): as long as
- * Export video's clip, the light's line growing along the path for MOTION_SECONDS, then the whole path for
- * MOTION_HOLD_SECONDS.
+ * The timeline under the preview (owner, 2026-11-30, 2026-12-09 and 2026-12-10): defaults to Export video's 5 s clip
+ * (4 s of growth along the path, then 1 s holding the full path). Changing duration updates the ruler timescale and
+ * scales the growth and hold proportionally (80% growth, 20% hold).
  */
 export const TIMELINE_SECONDS = MOTION_SECONDS + MOTION_HOLD_SECONDS
+/** Bounds for user-edited timeline duration, in seconds. */
+export const MIN_DURATION = 1
+export const MAX_DURATION = 30
 /** How far an arrow key moves the playhead, and with Shift or Page Up and Page Down. */
 export const TIME_STEP = 0.1
 export const TIME_BIG_STEP = 1
 
-export const clampTime = (seconds: number) => (Number.isFinite(seconds) ? Math.min(TIMELINE_SECONDS, Math.max(0, seconds)) : 0)
+const roundTenth = (seconds: number) => Math.round(seconds * 10) / 10
 
-/** The share of the path the light's line covers at `seconds`: the start share at 0, eased and paced, all of it from MOTION_SECONDS on. */
-export function shareAtTime(pace: Pace, seconds: number): number {
-  return seconds >= MOTION_SECONDS ? 1 : shareAt(pace, easedProgress(Math.max(0, seconds)))
+export const clampTime = (seconds: number, duration: number = TIMELINE_SECONDS) =>
+  Number.isFinite(seconds) ? Math.min(duration, Math.max(0, seconds)) : 0
+
+/** Clamps a clip duration to MIN_DURATION..MAX_DURATION, rounded to 0.1 s. */
+export function clampDuration(seconds: number): number {
+  if (!Number.isFinite(seconds)) return TIMELINE_SECONDS
+  return Math.min(MAX_DURATION, Math.max(MIN_DURATION, roundTenth(seconds)))
 }
 
-/** The light's line at `seconds`: from the path's start, `shareAtTime` of the way along it, and the path itself from MOTION_SECONDS on. */
-export function lineAtTime(path: LightDrag, pace: Pace, seconds: number): LightDrag {
-  return lineAt(path, shareAtTime(pace, seconds))
+/**
+ * Reads a duration from the inline numeric input: accepts whole numbers or one decimal place, strips spaces, commas,
+ * and a trailing "s", clamps to MIN_DURATION..MAX_DURATION, and falls back to `current` when empty or not a number.
+ */
+export function readDuration(text: string, current: number): number {
+  const typed = text.replace(/[\s,]/g, '').replace(/s$/i, '')
+  const value = Number(typed)
+  return typed === '' || !Number.isFinite(value) ? current : clampDuration(value)
+}
+
+/** Formats a duration for the inline numeric field: whole numbers without ".0", fractional values to one decimal. */
+export function formatDuration(seconds: number): string {
+  const rounded = roundTenth(seconds)
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)
+}
+
+/** Growth phase length for a clip of `duration` seconds: preserves the default 4 s growth + 1 s hold ratio (80% / 20%). */
+export function revealDuration(duration: number = TIMELINE_SECONDS): number {
+  const safeDuration = duration > 0 ? duration : TIMELINE_SECONDS
+  return Math.round(safeDuration * (MOTION_SECONDS / TIMELINE_SECONDS) * 1000) / 1000
+}
+
+/** The share of the path the light's line covers at `seconds`: the start share at 0, eased and paced, all of it from `revealDuration(duration)` on. */
+export function shareAtTime(pace: Pace, seconds: number, duration: number = TIMELINE_SECONDS): number {
+  const reveal = revealDuration(duration)
+  return seconds >= reveal - 1e-9 ? 1 : shareAt(pace, easedProgress(Math.max(0, seconds), reveal))
+}
+
+/** The light's line at `seconds`: from the path's start, `shareAtTime` of the way along it, and the path itself from `revealDuration(duration)` on. */
+export function lineAtTime(path: LightDrag, pace: Pace, seconds: number, duration: number = TIMELINE_SECONDS): LightDrag {
+  return lineAt(path, shareAtTime(pace, seconds, duration))
 }
 
 /** Seconds to one decimal, rounded down, so the time reads the end only at the end: "1.2 s". */
-export function secondsLabel(seconds: number): string {
-  return `${(Math.floor(clampTime(seconds) * 10 + 1e-6) / 10).toFixed(1)} s`
+export function secondsLabel(seconds: number, duration: number = TIMELINE_SECONDS): string {
+  return `${(Math.floor(clampTime(seconds, duration) * 10 + 1e-6) / 10).toFixed(1)} s`
 }
 
 /** The time at a point on the track, given the track's left edge and width, all in CSS pixels. */
-export function timeAtPoint(x: number, left: number, width: number): number {
-  return clampTime(((x - left) / Math.max(width, 1)) * TIMELINE_SECONDS)
+export function timeAtPoint(x: number, left: number, width: number, duration: number = TIMELINE_SECONDS): number {
+  return clampTime(((x - left) / Math.max(width, 1)) * duration, duration)
 }
 
 /** One key step from `seconds`: to the next multiple of `step` up (a positive step) or down, so the time reads round. */
-export function stepTime(seconds: number, step: number): number {
+export function stepTime(seconds: number, step: number, duration: number = TIMELINE_SECONDS): number {
   const size = Math.abs(step)
   const marks = step > 0 ? Math.floor(seconds / size + 1e-6) + 1 : Math.ceil(seconds / size - 1e-6) - 1
-  return clampTime(Math.round(marks * size * 1000) / 1000)
+  return clampTime(Math.round(marks * size * 1000) / 1000, duration)
+}
+
+export type TickKind = 'major' | 'medium' | 'fine'
+
+export interface RulerTick {
+  time: number
+  /** Position along the track, 0 to 1. */
+  share: number
+  kind: TickKind
+  /** Text shown on the ruler (e.g. "0s", "1s"), or null for unlabeled ticks. */
+  label: string | null
+  /** Horizontal alignment relative to the tick mark. */
+  align: 'left' | 'center' | 'right'
+}
+
+const LABEL_STEPS = [1, 2, 5, 10] as const
+/** Minimum CSS pixel spacing between two labeled ticks so numbers never overlap. */
+const MIN_LABEL_PX = 48
+
+/**
+ * Generates ruler tick marks and second labels for `duration` seconds across `trackWidth` CSS pixels.
+ * Keeps whole-second major ticks, adds sub-second ticks where space permits, and skips intermediate labels
+ * neatly when narrow or long so labels never crowd.
+ */
+export function rulerTicks(duration: number, trackWidth = 700): RulerTick[] {
+  const safeDuration = duration > 0 ? duration : TIMELINE_SECONDS
+  const safeWidth = Math.max(trackWidth, 1)
+  const pxPerSecond = safeWidth / safeDuration
+
+  const majorStep = pxPerSecond >= 12 ? 1 : pxPerSecond >= 6 ? 2 : 5
+  const labelStep = LABEL_STEPS.find((step) => step >= majorStep && step % majorStep === 0 && step * pxPerSecond >= MIN_LABEL_PX) ?? 10
+  const minorStep = pxPerSecond >= 72 ? 0.25 : pxPerSecond >= 24 ? 0.5 : majorStep
+
+  // Collect ticks on a quarter-second (0.25 s) integer grid to avoid floating-point drift.
+  const units = Math.round(minorStep * 4)
+  const totalQuarterSteps = Math.floor(safeDuration * 4 + 1e-6)
+  const ticks: RulerTick[] = []
+  let lastLabeledTime = -Infinity
+
+  for (let q = 0; q <= totalQuarterSteps; q += units) {
+    const time = q / 4
+    const isMajor = q % (majorStep * 4) === 0
+    const isHalf = q % 2 === 0
+    const kind: TickKind = isMajor ? 'major' : isHalf ? 'medium' : 'fine'
+    const atStart = q === 0
+    const atEnd = Math.abs(time - safeDuration) < 1e-6
+    const wantsLabel = atStart || (isMajor && q % (labelStep * 4) === 0)
+    // Skip a penultimate label if it would crowd the end label.
+    const crowdsEnd = !atEnd && !atStart && (safeDuration - time) * pxPerSecond < MIN_LABEL_PX * 0.72
+    const showLabel = wantsLabel && !crowdsEnd
+    if (showLabel) lastLabeledTime = time
+    ticks.push({
+      time,
+      share: time / safeDuration,
+      kind,
+      label: showLabel ? `${formatDuration(time)}s` : null,
+      align: atStart ? 'left' : atEnd ? 'right' : 'center',
+    })
+  }
+
+  // Always include an end tick at `duration` (e.g. for fractional durations like 2.5 s or when duration isn't on the step grid).
+  const last = ticks[ticks.length - 1]
+  if (!last || Math.abs(last.time - safeDuration) > 1e-6) {
+    const showEndLabel = (safeDuration - lastLabeledTime) * pxPerSecond >= MIN_LABEL_PX * 0.72
+    ticks.push({
+      time: safeDuration,
+      share: 1,
+      kind: 'major',
+      label: showEndLabel ? `${formatDuration(safeDuration)}s` : null,
+      align: 'right',
+    })
+  } else if (last.label === null && (safeDuration - lastLabeledTime) * pxPerSecond >= MIN_LABEL_PX * 0.72) {
+    last.kind = 'major'
+    last.label = `${formatDuration(safeDuration)}s`
+    last.align = 'right'
+  }
+
+  return ticks
 }
 
 /**

@@ -3,8 +3,15 @@ import type { LightDrag } from './controls'
 import { defaultLine, easedProgress, lineAt, MOTION_FPS, MOTION_FRAMES, MOTION_SECONDS, MOTION_START, motionLine, startShare } from './motion'
 import { evenPace, paceFrom, paceLengths, shareAt, type Pace } from './motionPace'
 import {
+  clampDuration,
   clampTime,
+  formatDuration,
   lineAtTime,
+  MAX_DURATION,
+  MIN_DURATION,
+  readDuration,
+  revealDuration,
+  rulerTicks,
   secondsLabel,
   shareAtTime,
   stepTime,
@@ -153,5 +160,63 @@ describe('the path', () => {
   it('starts the growth at 5% of the path, or more on a path too short for 5% of it to count as a line', () => {
     expect(startShare(PATH)).toBe(MOTION_START)
     expect(startShare({ from: [0.5, 0.5], to: [0.53, 0.5] })).toBeGreaterThan(MOTION_START)
+  })
+})
+
+describe('variable duration and ruler ticks', () => {
+  it('parses, clamps, and formats duration values cleanly', () => {
+    expect(clampDuration(0.2)).toBe(MIN_DURATION)
+    expect(clampDuration(99)).toBe(MAX_DURATION)
+    expect(clampDuration(2.54)).toBe(2.5)
+    expect(clampDuration(Number.NaN)).toBe(TIMELINE_SECONDS)
+
+    expect(readDuration('3', 5)).toBe(3)
+    expect(readDuration('2.5 s', 5)).toBe(2.5)
+    expect(readDuration('8s', 5)).toBe(8)
+    expect(readDuration('', 5)).toBe(5)
+    expect(readDuration('abc', 5)).toBe(5)
+    expect(readDuration('0.1', 5)).toBe(MIN_DURATION)
+    expect(readDuration('60', 5)).toBe(MAX_DURATION)
+
+    expect(formatDuration(5)).toBe('5')
+    expect(formatDuration(10)).toBe('10')
+    expect(formatDuration(2.5)).toBe('2.5')
+  })
+
+  it('scales the reveal and hold proportionally (80% growth, 20% hold) for any duration', () => {
+    expect(revealDuration(5)).toBe(4)
+    expect(revealDuration(3)).toBe(2.4)
+    expect(revealDuration(8)).toBe(6.4)
+    expect(revealDuration(10)).toBe(8)
+    expect(revealDuration(2.5)).toBe(2)
+
+    expect(shareAtTime(PACE, 0, 3)).toBe(MOTION_START)
+    expect(shareAtTime(PACE, 1.2, 3)).toBe(shareAt(PACE, easedProgress(1.2, 2.4)))
+    expect(shareAtTime(PACE, 2.4, 3)).toBe(1)
+    expect(lineAtTime(PATH, PACE, 2.4, 3)).toBe(PATH)
+    expect(lineAtTime(PATH, PACE, 3, 3)).toBe(PATH)
+  })
+
+  it('generates crisp ruler ticks and adapts label spacing so labels never overlap', () => {
+    const fiveWide = rulerTicks(5, 800)
+    expect(fiveWide.filter((t) => t.label).map((t) => t.label)).toEqual(['0s', '1s', '2s', '3s', '4s', '5s'])
+    expect(fiveWide.some((t) => t.kind === 'fine')).toBe(true)
+    expect(fiveWide.some((t) => t.kind === 'medium')).toBe(true)
+
+    const threeWide = rulerTicks(3, 800)
+    expect(threeWide.filter((t) => t.label).map((t) => t.label)).toEqual(['0s', '1s', '2s', '3s'])
+
+    const twoHalf = rulerTicks(2.5, 800)
+    expect(twoHalf.filter((t) => t.label).map((t) => t.label)).toEqual(['0s', '1s', '2s', '2.5s'])
+
+    // Long duration on a narrower track skips intermediate labels cleanly.
+    const thirtyNarrow = rulerTicks(30, 500)
+    const labels = thirtyNarrow.filter((t) => t.label)
+    expect(labels[0].label).toBe('0s')
+    expect(labels.at(-1)?.label).toBe('30s')
+    for (let i = 1; i < labels.length; i++) {
+      const gapPx = (labels[i].share - labels[i - 1].share) * 500
+      expect(gapPx).toBeGreaterThanOrEqual(34)
+    }
   })
 })

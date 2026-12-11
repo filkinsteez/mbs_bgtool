@@ -221,7 +221,7 @@ try {
   // 5. Try an unsupported pack and mood-specific controls; verify errors explain what works
   const badPack = await client.callTool({ name: 'preview_backgrounds', arguments: { changes: { pack: 'neon' } } })
   assert.equal(badPack.isError, true)
-  assert.match(textOf(badPack), /Primary.*Bold.*Elemental.*Atmospheric/)
+  assert.match(textOf(badPack), /Primary.*Atmospheric.*Elemental.*Bold/)
 
   const badMoodCtrl = await client.callTool({ name: 'preview_backgrounds', arguments: { changes: { mood: 'Rush', option: 'Horizon' } } })
   assert.equal(badMoodCtrl.isError, true)

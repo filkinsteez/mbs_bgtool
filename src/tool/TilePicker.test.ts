@@ -50,9 +50,9 @@ describe('panel tiles', () => {
     expect(renderToStaticMarkup(createElement(FilterPicker, { value: 'none', onChange: () => {} }))).not.toContain('tool-info')
   })
 
-  it('show the four packs with Primary first, its strip from White through Meta Blue to Near-black', () => {
+  it('show the four packs with Primary and Atmospheric on the top row and Elemental and Bold on the bottom row, with Primary from White through Meta Blue to Near-black', () => {
     const html = renderToStaticMarkup(createElement(PackPicker, { value: 'bold', onChange: () => {} }))
-    expect([...html.matchAll(/aria-label="([^"]+)" tabindex/g)].map(([, name]) => name)).toEqual(['Primary', 'Bold', 'Elemental', 'Atmospheric'])
+    expect([...html.matchAll(/aria-label="([^"]+)" tabindex/g)].map(([, name]) => name)).toEqual(['Primary', 'Atmospheric', 'Elemental', 'Bold'])
     expect(html).toContain('<span style="background:#FFFFFF"></span><span style="background:#0064E0"></span><span style="background:#1C2B33"></span>')
   })
 

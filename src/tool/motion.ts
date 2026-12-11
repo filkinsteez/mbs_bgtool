@@ -20,6 +20,11 @@ export const MOTION_START = 0.05
 /** The video's frames: the growth, then the hold. Frame k shows the picture at k / MOTION_FPS seconds. */
 export const MOTION_FRAMES = (MOTION_SECONDS + MOTION_HOLD_SECONDS) * MOTION_FPS
 
+/** Frame count for any clip duration in seconds at MOTION_FPS. */
+export function motionFrames(durationSeconds: number): number {
+  return Math.max(1, Math.round(durationSeconds * MOTION_FPS))
+}
+
 /** A CSS cubic-bezier(x1, y1, x2, y2) timing function: the curve's y where its x is t. */
 export function cubicBezier(x1: number, y1: number, x2: number, y2: number): (t: number) => number {
   const at = (a: number, b: number, s: number) => 3 * a * s * (1 - s) ** 2 + 3 * b * s * s * (1 - s) + s ** 3
@@ -40,9 +45,10 @@ export function cubicBezier(x1: number, y1: number, x2: number, y2: number): (t:
 /** Figma's "Ease in and out", cubic-bezier(0.42, 0, 0.58, 1). */
 export const easeInOut = cubicBezier(0.42, 0, 0.58, 1)
 
-/** How far the growth has gone `seconds` after it started, eased: 0 at the start, 1 from MOTION_SECONDS on. */
-export function easedProgress(seconds: number): number {
-  return easeInOut(seconds / MOTION_SECONDS)
+/** How far the growth has gone `seconds` after it started, eased: 0 at the start, 1 from `revealSeconds` on. */
+export function easedProgress(seconds: number, revealSeconds: number = MOTION_SECONDS): number {
+  if (revealSeconds <= 0) return seconds >= 0 ? 1 : 0
+  return easeInOut(seconds / revealSeconds)
 }
 
 /**

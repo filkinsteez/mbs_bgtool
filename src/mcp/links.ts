@@ -31,12 +31,12 @@ export const MOOD_BY_NAME = { sunrise: 'sunset', contour: 'contour', rush: 'rush
 
 export type MoodName = keyof typeof MOOD_BY_NAME
 export type MoodDisplayName = 'Sunrise' | 'Contour' | 'Rush'
-export type PackDisplayName = 'Primary' | 'Bold' | 'Elemental' | 'Atmospheric'
+export type PackDisplayName = 'Primary' | 'Atmospheric' | 'Elemental' | 'Bold'
 export type FilterDisplayName = 'None' | 'Grain' | 'Pixel'
 
 export const MOOD_NAMES = Object.keys(MOOD_BY_NAME) as MoodName[]
 export const MOOD_DISPLAY_NAMES: readonly MoodDisplayName[] = ['Sunrise', 'Contour', 'Rush']
-export const PACK_DISPLAY_NAMES: readonly PackDisplayName[] = ['Primary', 'Bold', 'Elemental', 'Atmospheric']
+export const PACK_DISPLAY_NAMES: readonly PackDisplayName[] = ['Primary', 'Atmospheric', 'Elemental', 'Bold']
 export const FILTER_DISPLAY_NAMES: readonly FilterDisplayName[] = ['None', 'Grain', 'Pixel']
 
 /** The mood's name as the panel shows it ("Sunrise", "Contour", "Rush"). */

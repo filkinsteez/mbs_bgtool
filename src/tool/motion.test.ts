@@ -12,6 +12,7 @@ import {
   lineAt,
   MOTION_FPS,
   MOTION_FRAMES,
+  motionFrames,
   MOTION_HOLD_SECONDS,
   MOTION_SECONDS,
   MOTION_START,
@@ -60,6 +61,17 @@ describe('timing', () => {
     // The video's frame 119 is the last of the growth and frame 120 the first at the full line.
     expect(easedProgress(119 / MOTION_FPS)).toBeLessThan(1)
     expect(easedProgress(120 / MOTION_FPS)).toBe(1)
+  })
+
+  it('supports custom reveal duration and frame counts for variable clip durations', () => {
+    expect(easedProgress(0, 2.4)).toBe(0)
+    expect(easedProgress(1.2, 2.4)).toBeCloseTo(0.5, 6)
+    expect(easedProgress(2.4, 2.4)).toBe(1)
+    expect(easedProgress(3, 2.4)).toBe(1)
+    expect(motionFrames(5)).toBe(150)
+    expect(motionFrames(3)).toBe(90)
+    expect(motionFrames(2.5)).toBe(75)
+    expect(motionFrames(8)).toBe(240)
   })
 })
 

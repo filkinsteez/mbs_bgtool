@@ -103,7 +103,7 @@ describe('the upgraded /mcp server', () => {
     expect(result.isError).toBeFalsy()
     const data = result.structuredContent as { moods: { name: string }[]; packs: { name: string }[] }
     expect(data.moods.map((m) => m.name)).toEqual(['Sunrise', 'Contour', 'Rush'])
-    expect(data.packs.map((p) => p.name)).toEqual(['Primary', 'Bold', 'Elemental', 'Atmospheric'])
+    expect(data.packs.map((p) => p.name)).toEqual(['Primary', 'Atmospheric', 'Elemental', 'Bold'])
   })
 
   it('generates three placement variations from a Share URL and preserves untouched settings on grain revision', async () => {
@@ -214,7 +214,7 @@ describe('the upgraded /mcp server', () => {
 
     const badPack = await mcp.callTool({ name: 'preview_backgrounds', arguments: { changes: { pack: 'neon' } } })
     expect(badPack.isError).toBe(true)
-    expect(textOf(badPack)).toContain('Primary, Bold, Elemental and Atmospheric')
+    expect(textOf(badPack)).toContain('Primary, Atmospheric, Elemental and Bold')
 
     const badMoodControl = await mcp.callTool({
       name: 'preview_backgrounds',

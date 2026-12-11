@@ -141,4 +141,70 @@ describe('the playhead', () => {
     h.step(100)
     expect(h.last()!.time).toBeCloseTo(1.6, 9)
   })
+
+  it('loops smoothly from 0 s when loop mode is enabled', () => {
+    const h = harness()
+    h.clock.setLoop(true)
+    h.clock.play()
+    h.step(4800)
+    expect(h.clock.playing).toBe(true)
+    expect(h.clock.time).toBeCloseTo(4.8, 9)
+    h.step(350)
+    expect(h.clock.playing).toBe(true)
+    expect(h.clock.time).toBeCloseTo(0.15, 9)
+    expect(h.hasFrame()).toBe(true)
+    h.step(500)
+    expect(h.clock.time).toBeCloseTo(0.65, 9)
+    // Turning loop off stops at the end on the next completion.
+    h.clock.setLoop(false)
+    h.step(4500)
+    expect(h.last()).toEqual({ time: TIMELINE_SECONDS, playing: false })
+    expect(h.hasFrame()).toBe(false)
+  })
+
+  it('updates duration: stays at the new end if resting at the end, or clamps otherwise', () => {
+    const h = harness()
+    expect(h.clock.time).toBe(5)
+    h.clock.setDuration(8)
+    expect(h.clock.duration).toBe(8)
+    expect(h.clock.time).toBe(8)
+
+    h.clock.seek(6)
+    h.clock.setDuration(3)
+    expect(h.clock.duration).toBe(3)
+    expect(h.clock.time).toBe(3)
+
+    h.clock.seek(1.5)
+    h.clock.setDuration(10)
+    expect(h.clock.time).toBe(1.5)
+
+    // Playing respects the updated duration.
+    h.clock.setDuration(3)
+    h.clock.toEnd()
+    h.clock.play()
+    expect(h.last()).toEqual({ time: 0, playing: true })
+    h.step(2900)
+    expect(h.clock.playing).toBe(true)
+    h.step(200)
+    expect(h.last()).toEqual({ time: 3, playing: false })
+  })
+
+  it('handles duration changes mid-playback cleanly with and without loop', () => {
+    const h = harness()
+    h.clock.play()
+    h.step(2500)
+    // Shortening duration below current playback time stops at the new end when not looping.
+    h.clock.setDuration(2)
+    expect(h.last()).toEqual({ time: 2, playing: false })
+    expect(h.hasFrame()).toBe(false)
+
+    // With loop on, shortening below current playback time wraps into the new duration.
+    h.clock.setDuration(5)
+    h.clock.setLoop(true)
+    h.clock.play()
+    h.step(2500)
+    h.clock.setDuration(2)
+    expect(h.clock.playing).toBe(true)
+    expect(h.clock.time).toBeCloseTo(0.5, 9)
+  })
 })
