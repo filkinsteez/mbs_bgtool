@@ -123,17 +123,34 @@ export function sunriseOrder(pack: ColorPack, activeIndices: readonly number[], 
   const ordered = saffronOrder(pack, activeIndices)
   const startsBright = packHueStartsBright(pack)
   if (lightMode) {
+    // Atmospheric Light (Ice is the ground at S = 0): place Steel beside Ice and Meta Blue before Near-black/Slate
+    // so lightness steps monotonically from airy Mist -> Steel -> Meta Blue -> Cobalt/Royal/Deep Navy, keeping every
+    // adjacent pair strictly Saffron-allowed (never putting Meta Blue next to Slate).
+    if (pack.id === 'atmospheric' && ordered.length >= 2) {
+      const idxOf = (name: string) => pack.colors.findIndex((c) => c.name === name)
+      const active = new Set(ordered)
+      const preferred = ['Steel', 'Meta Blue', 'Near-black', 'Slate', 'Ice']
+        .map(idxOf)
+        .filter((i) => i >= 0 && active.has(i))
+      if (preferred.length === ordered.length && disallowedCount(pack, preferred) === 0) return preferred
+    }
     // Brighter / Meta-Blue end touches the Light ground at S = 0, deepening into darker colors at S = 1.
     return startsBright ? ordered : [...ordered].reverse()
   }
   // Dark mode: darker end anchors S = 0 (outer background), brighter/accent end glows inside S = 1.
   const dark = startsBright ? [...ordered].reverse() : ordered
-  // In Atmospheric Dark mode, when Ice (Mist) sits between Steel and Meta Blue, swapping the final two puts Ice
-  // at the luminous core (Near-black -> Slate -> Steel -> Meta Blue -> Ice) so Mist glows smoothly at the heart
-  // instead of cutting a bright stripe between Steel and Meta Blue; every pair stays Saffron-allowed.
+  // In Atmospheric Dark mode, connect Near-black directly into Meta Blue -> Steel -> Ice (with Slate on the dark side
+  // of Near-black) whenever Saffron allows it: eliminates the pale Steel lightness reversal before Meta Blue and lets
+  // Near-black -> Meta Blue carry the full deep-navy -> royal -> cobalt -> Meta Blue -> Steel -> Ice progression.
   if (pack.id === 'atmospheric' && dark.length >= 3) {
-    const iceIdx = pack.colors.findIndex((c) => c.name === 'Ice')
-    const blueIdx = pack.colors.findIndex((c) => c.name === 'Meta Blue')
+    const idxOf = (name: string) => pack.colors.findIndex((c) => c.name === name)
+    const active = new Set(dark)
+    const preferred = ['Slate', 'Near-black', 'Meta Blue', 'Steel', 'Ice']
+      .map(idxOf)
+      .filter((i) => i >= 0 && active.has(i))
+    if (preferred.length === dark.length && disallowedCount(pack, preferred) === 0) return preferred
+    const iceIdx = idxOf('Ice')
+    const blueIdx = idxOf('Meta Blue')
     const posIce = dark.indexOf(iceIdx)
     const posBlue = dark.indexOf(blueIdx)
     if (posIce === dark.length - 2 && posBlue === dark.length - 1) {

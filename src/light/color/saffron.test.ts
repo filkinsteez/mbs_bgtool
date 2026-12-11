@@ -73,5 +73,48 @@ describe('Saffron allowed/disallowed transition rules', () => {
     const table = sunsetStopTable(bold, noCyan, false)
     expect(table.hexes).toEqual(['#0064E0', '#FF4F00', '#FFD61E'])
     expect(table.shares.map((s) => Number(s.toFixed(2)))).toEqual([0.55, 0.25, 0.2])
+    expect(table.halfWidthsL.length).toBe(2)
+    expect(table.halfWidthsR.length).toBe(2)
+  })
+
+  it('orders Atmospheric Sunrise monotonically without any Saffron-disallowed pairs across every active subset', () => {
+    const atmospheric = getPack('atmospheric')
+    const all = atmospheric.colors.map((_, i) => i)
+    // Default Dark: Near-black connects directly into Meta Blue -> Steel -> Ice (zero pale Steel reversal before Meta Blue).
+    expect(namesOf('atmospheric', sunriseOrder(atmospheric, all, false))).toEqual([
+      'Slate',
+      'Near-black',
+      'Meta Blue',
+      'Steel',
+      'Ice',
+    ])
+    // Default Light (Ice is ground): Steel -> Meta Blue -> Near-black -> Slate (strictly monotonic light -> deep navy).
+    const lightActive = indicesOf('atmospheric', ['Meta Blue', 'Steel', 'Slate', 'Near-black'])
+    expect(namesOf('atmospheric', sunriseOrder(atmospheric, lightActive, true))).toEqual([
+      'Steel',
+      'Meta Blue',
+      'Near-black',
+      'Slate',
+    ])
+    // Exhaustive check across all 26 subsets of >= 2 colors in both Dark and Light mode.
+    const n = atmospheric.colors.length
+    for (let mask = 1; mask < 1 << n; mask++) {
+      const subset: number[] = []
+      for (let i = 0; i < n; i++) if (mask & (1 << i)) subset.push(i)
+      if (subset.length < 2) continue
+      const names = namesOf('atmospheric', subset)
+      const impossiblePair = subset.length === 2 && names.includes('Meta Blue') && names.includes('Slate')
+      if (impossiblePair) continue
+      for (const lightMode of [false, true]) {
+        const seq = sunriseOrder(atmospheric, subset, lightMode)
+        expect(seq).toHaveLength(subset.length)
+        for (let i = 1; i < seq.length; i++) {
+          expect(
+            isSaffronAllowed('atmospheric', atmospheric.colors[seq[i - 1]].name, atmospheric.colors[seq[i]].name),
+            `light=${lightMode} subset=${names.join(',')} -> ${namesOf('atmospheric', seq).join(' -> ')}`,
+          ).toBe(true)
+        }
+      }
+    }
   })
 })
