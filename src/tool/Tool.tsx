@@ -41,7 +41,22 @@ import { ChoicePicker, FilterPicker, MoodPicker, PackPicker } from './panelPicke
 import { Preview } from './Preview'
 import { copyText, LINK_COPIED, LINK_NOT_COPIED, shareLink } from './share'
 import { SizeFields } from './SizeFields'
-import { customMix, frameSize, isMoodId, parseQuery, randomSeed, sceneLook, toQuery, type FormatChoice, type SearchParams, type ToolState } from './state'
+import {
+  allowsMoodDrag,
+  customMix,
+  DEFAULT_STATE,
+  frameSize,
+  isMoodId,
+  parseQuery,
+  randomSeed,
+  readSeed,
+  sceneLook,
+  seedForMood,
+  toQuery,
+  type FormatChoice,
+  type SearchParams,
+  type ToolState,
+} from './state'
 import { Timeline } from './Timeline'
 import { toolScene, type ScenePicks } from './toolScene'
 import { ToolPanel } from './ToolPanel'
@@ -136,7 +151,9 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
   const config = useMemo(() => buildDialConfig(start, exportLabel, chosenFilter, chosenPack), [start, exportLabel, chosenFilter, chosenPack])
   const dial = useDialKitController(PANEL_NAME, config, { id: PANEL_ID, onAction: (action) => handleAction(action) })
   const { setValue } = dial
-  const state = { ...readToolState(dial.values, mood), drag }
+  const canDrag = allowsMoodDrag(mood)
+  const activeDrag = canDrag ? drag : undefined
+  const state = { ...readToolState(dial.values, mood), ...(activeDrag ? { drag: activeDrag } : {}) }
   const query = toQuery(state)
   const { look, pack, seed, format, filter, strength, asymmetrical, mix, light } = state
   const frame = frameSize(state)
@@ -160,15 +177,16 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
     }),
     [drawn, pack, seed, frameWidth, frameHeight, filter, strength, asymmetrical, shares, light],
   )
-  const scene = useMemo(() => toolScene(picks, drag), [picks, drag])
-  // The timeline moves the light along the path, the dragged line or the mood's default line (owner, 2026-11-30). Once
-  // it is used without a dragged line, the default line stays as the line, so the end of the timeline is the picture
-  // that Export, Export video and Share give.
-  const path = useMemo(() => motionLine(drawn, seed, aspect, drag), [drawn, seed, aspect, drag])
+  const scene = useMemo(() => toolScene(picks, activeDrag), [picks, activeDrag])
+  // The timeline moves the light along the path, the dragged line or the mood's default line (owner, 2026-11-30). On
+  // draggable moods (Contour, Rush), using it without a dragged line keeps the default line as the line, so the end of
+  // the timeline matches Export, Export video and Share. Sunrise is locked to its 4 fixed crops (no drag line in state
+  // or URL) and still animates along each crop's default reveal path.
+  const path = useMemo(() => motionLine(drawn, seed, aspect, activeDrag), [drawn, seed, aspect, activeDrag])
   const timeline = useTimeline(picks, path, timelineKey(state, path), () => {
-    if (!dragRef.current) placeDrag(path)
+    if (canDrag && !dragRef.current) placeDrag(path)
   })
-  const previewScene = useMemo(() => (timeline.line && timeline.line !== drag ? toolScene(picks, timeline.line, path) : scene), [timeline.line, drag, picks, path, scene])
+  const previewScene = useMemo(() => (timeline.line && timeline.line !== activeDrag ? toolScene(picks, timeline.line, path) : scene), [timeline.line, activeDrag, picks, path, scene])
   const video = useVideoExport()
 
   const labels = useMemo(() => panelLabels(chosenFilter), [chosenFilter])
@@ -200,12 +218,14 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
 
   /** The line being dragged; the scene sets the mood control from its start (`toolControls`). */
   function dragLine(line: LightDrag) {
+    if (!canDrag) return
     const next = clampDrag(line)
     if (next) placeDrag(next)
   }
 
   /** Double-click: the light goes back to the seed's own direction and reach. */
   function resetLight() {
+    if (!canDrag) return
     timeline.toEnd()
     placeDrag(undefined)
   }
@@ -218,12 +238,15 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
     setDragging(isDragging)
   }
 
-  // A mood change clears the line.
+  // A mood change clears the line and maps the seed into the new mood's range (Sunrise locks to 1..4).
   const onPanelChange = useEffectEvent(() => {
     const panelMoodNow = DialStore.getValue(PANEL_ID, 'mood')
     if (!isMoodId(panelMoodNow) || panelMoodNow === panelMoodRef.current) return
     panelMoodRef.current = panelMoodNow
     if (dragRef.current) placeDrag(undefined)
+    const rawSeed = readSeed(DialStore.getValue(PANEL_ID, SEED_DIAL_KEY), DEFAULT_STATE.seed)
+    const clampedSeed = seedForMood(panelMoodNow, rawSeed)
+    if (clampedSeed !== rawSeed) DialStore.updateValue(PANEL_ID, SEED_DIAL_KEY, clampedSeed)
   })
 
   useEffect(() => DialStore.subscribe(PANEL_ID, () => onPanelChange()), [])
@@ -282,7 +305,7 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
   /** An option under the Mood tiles: its seed and its line. A Contour option has no line, so it clears a dragged one. */
   function choose(choice: MoodChoice) {
     setValue(SEED_DIAL_KEY, choice.seed)
-    placeDrag(choice.drag && clampDrag(choice.drag))
+    placeDrag(canDrag ? choice.drag && clampDrag(choice.drag) : undefined)
   }
 
   /**
@@ -323,7 +346,7 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
     setExportStatus('busy')
     try {
       await nextPaint()
-      const outcome = await exportImage(scene, pack, format === 'custom' ? frame : format, { drag, mix: customMix(state) })
+      const outcome = await exportImage(scene, pack, format === 'custom' ? frame : format, { drag: activeDrag, mix: customMix(state) })
       console.info('Exported', outcome)
       setExportStatus('idle')
     } catch (error) {
@@ -365,7 +388,7 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
 
   function startVideo() {
     timeline.pause()
-    video.start(picks, drag, customMix(state), exportRequest(format === 'custom' ? frame : format), timeline.duration)
+    video.start(picks, activeDrag, customMix(state), exportRequest(format === 'custom' ? frame : format), timeline.duration)
   }
 
   const videoRow = <VideoExportRow status={video.status} progress={video.progress} onExport={startVideo} onCancel={video.cancel} />
@@ -413,7 +436,8 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
           scene={previewScene}
           exportSize={frame}
           paused={exportStatus === 'busy'}
-          hint={dragHint}
+          draggable={canDrag}
+          hint={canDrag && dragHint}
           onDrag={dragLine}
           onDragging={handleDragging}
           onReset={resetLight}
@@ -421,8 +445,8 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
             history.onSettle(settledScene, thumb)
             if (SHOW_MOTION) timeline.settled()
           }}
-          path={timeline.line ? path : null}
-          pathEnd={timeline.line?.to ?? null}
+          path={canDrag && timeline.line ? path : null}
+          pathEnd={canDrag ? (timeline.line?.to ?? null) : null}
           below={
             SHOW_MOTION ? (
               <>
@@ -486,10 +510,10 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
             },
             {
               paths: CHOICE_PATHS,
-              node: <ChoicePicker mood={mood} value={shownChoice(mood, seed, drag)} onChange={choose} />,
+              node: <ChoicePicker mood={mood} value={shownChoice(mood, seed, activeDrag)} onChange={choose} />,
               card: 'mood',
             },
-            { paths: SEED_PATHS, node: shuffleButton, replace: true, card: 'mood' },
+            { paths: SEED_PATHS, node: canDrag ? shuffleButton : null, replace: true, card: 'mood' },
             {
               paths: FILTER_PATHS,
               node: <FilterPicker value={filter} onChange={(next) => setValue(FILTER_DIAL_KEY, next)} />,

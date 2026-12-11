@@ -120,6 +120,26 @@ describe('the path on the preview', () => {
     expect(html).toMatch(/class="tool-frame"[\s\S]*class="tool-below"[\s\S]*id="under"/)
   })
 
+  it('disables dragging, drag hint, and motion path overlay when draggable is false (Sunrise)', () => {
+    const locked = preview({
+      draggable: false,
+      hint: true,
+      path: { from: [0.5, 1.02], to: [0.5, -0.15] },
+      pathEnd: [0.5, 0.4],
+    })
+    expect(locked).toContain('data-draggable="false"')
+    expect(locked).not.toContain('tool-hint')
+    expect(locked).not.toContain('Drag to reposition the gradient')
+    expect(locked).not.toContain('tool-drag-start-light')
+    expect(locked).not.toContain('tool-path-end')
+
+    const draggable = preview({ draggable: true, hint: true })
+    expect(draggable).not.toContain('data-draggable="false"')
+    expect(draggable).toContain('class="tool-hint"')
+    expect(draggable).toContain('Drag to reposition the gradient')
+    expect(draggable).toContain('tool-drag-start-light')
+  })
+
   it('spans what goes under the image across the stage within its 32 px padding, whatever the image', () => {
     expect(belowWidth(1139)).toBe(1075)
     expect(belowWidth(723)).toBe(659)

@@ -4,8 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { buildDialConfig, panelLabels } from './dialConfig'
 import { CHOICE_PATH } from './moodChoices'
-import { DEFAULT_STATE } from './state'
-import { panelLayout, panelSteps, StepTitle, withLabels, type PanelBlock, type PanelStep } from './ToolPanel'
+import { allowsMoodDrag, DEFAULT_STATE } from './state'
+import { panelLayout, panelSteps, StepTitle, withLabels, type PanelBlock, type PanelSlot, type PanelStep } from './ToolPanel'
 
 /** The tool's slots in panel order, as `Tool` lays them out. */
 const SLOTS = [
@@ -108,6 +108,33 @@ describe('tool panel layout', () => {
       ])
       DialStore.unregisterPanel(id)
     }
+  })
+  it('hides Shuffle on Sunrise and keeps it on Contour and Rush', () => {
+    const id = 'shuffle-visibility-check'
+    DialStore.registerPanel(id, 'Check', buildDialConfig(DEFAULT_STATE, 'Export', 'none'))
+    const paths = DialStore.getPanel(id)!.controls.map((control) => control.path)
+    const slotsFor = (mood: 'sunset' | 'contour' | 'rush'): PanelSlot[] => [
+      { paths: ['mood'], node: createElement('div', null, mood), replace: true, card: 'mood', step: '2. Pick a mood' },
+      {
+        paths: ['seed'],
+        node: allowsMoodDrag(mood) ? createElement('button', { type: 'button' }, 'Shuffle') : null,
+        replace: true,
+        card: 'mood',
+      },
+    ]
+    const seedMarkup = (mood: 'sunset' | 'contour' | 'rush') => {
+      const slots = slotsFor(mood)
+      const blocks = panelLayout(paths, slots)
+      const moodBlock = blocks.find((block) => block.card === 'mood')!
+      const seedPart = moodBlock.parts.find((part) => 'slot' in part && slots[part.slot].paths[0] === 'seed')!
+      // Both modes replace the raw DialKit seed slider so it never appears.
+      expect('slot' in seedPart && seedPart.control).toBeUndefined()
+      return 'slot' in seedPart ? renderToStaticMarkup(createElement('div', null, slots[seedPart.slot].node)) : ''
+    }
+    expect(seedMarkup('sunset')).toBe('<div></div>')
+    expect(seedMarkup('contour')).toContain('Shuffle')
+    expect(seedMarkup('rush')).toContain('Shuffle')
+    DialStore.unregisterPanel(id)
   })
 })
 

@@ -18,7 +18,21 @@ import { clampSize, RATIO_MAX, SIDE_MAX, SIDE_MIN } from '@/tool/customSize'
 import { MOOD_OPTIONS } from '@/tool/dialConfig'
 import { FILTER_OPTIONS, type FilterChoice } from '@/tool/filterControl'
 import { MOOD_CHOICES, shownChoice } from '@/tool/moodChoices'
-import { customMix, DEFAULT_STATE, frameSize, isLight, MOOD_LOOKS, parseQuery, SEED_MAX, SEED_MIN, toQuery, type FormatChoice, type ToolState } from '@/tool/state'
+import {
+  allowsMoodDrag,
+  customMix,
+  DEFAULT_STATE,
+  frameSize,
+  isLight,
+  MOOD_LOOKS,
+  parseQuery,
+  SEED_MAX,
+  SEED_MIN,
+  SUNRISE_CROP_COUNT,
+  toQuery,
+  type FormatChoice,
+  type ToolState,
+} from '@/tool/state'
 
 /** Default production origin for Share URLs. */
 export const DEFAULT_APP_ORIGIN = 'https://mbs-bgtool.vercel.app'
@@ -435,7 +449,7 @@ export function applyPatch(base: ToolState, patch: SettingsPatch): LinkResult {
       throw new LinkRequestError(
         choices.length > 0
           ? `${mood} has no option named "${patch.option}". Valid ${mood} options are ${listWords(choices.map((candidate) => candidate.name))}.`
-          : `${mood} has no shape or position options. Use seed (${SEED_MIN} to ${SEED_MAX}) or line instead. Options exist for Sunrise (Rise, Corner and Side) and Contour (Bend, Horizon and Wash).`,
+          : `${mood} has no shape or position options. Use seed (${SEED_MIN} to ${SEED_MAX}) or line instead. Options exist for Sunrise (Arch, Cross, Outer and Inner) and Contour (Bend, Horizon and Wash).`,
       )
     }
     state = { ...withLine(state, choice.drag && clampDrag(choice.drag)), seed: choice.seed }
@@ -449,6 +463,11 @@ export function applyPatch(base: ToolState, patch: SettingsPatch): LinkResult {
     if (patch.line === null) {
       state = withLine(state, undefined)
     } else if (patch.line !== undefined) {
+      if (!allowsMoodDrag(state.mood)) {
+        throw new LinkRequestError(
+          'Sunrise is locked to its 4 fixed crops and does not support a placement line. Pick a Sunrise option (Arch, Cross, Outer or Inner) or switch to Contour or Rush.',
+        )
+      }
       const drag = clampDrag(patch.line)
       if (!drag) throw new LinkRequestError('The line is too short to have a direction. Put its from and to points further apart.')
       state = withLine(state, drag)
@@ -578,6 +597,10 @@ function generatedPatches(base: ToolState, vary: VaryDimension, count: number): 
   }
 
   if (vary === 'seed') {
+    if (!allowsMoodDrag(base.mood)) {
+      const seeds = Array.from({ length: SUNRISE_CROP_COUNT }, (_, i) => SEED_MIN + i).filter((seed) => seed !== base.seed)
+      return seeds.slice(0, count).map((seed) => ({ seed }))
+    }
     const step = Math.max(7, Math.floor((SEED_MAX - SEED_MIN) / Math.max(count + 1, 4)))
     const seeds: number[] = []
     for (let i = 1; seeds.length < count; i++) {
@@ -588,6 +611,11 @@ function generatedPatches(base: ToolState, vary: VaryDimension, count: number): 
   }
 
   // vary === 'placement': move the light line while holding seed, palette, mood, filter, and dimensions fixed.
+  if (!allowsMoodDrag(base.mood)) {
+    throw new LinkRequestError(
+      `${moodLabel(base.mood)} is locked to its 4 fixed crops and does not support placement line variations. Use vary: "option" instead, or switch to Contour or Rush.`,
+    )
+  }
   const candidates = PLACEMENT_LINES[base.mood].filter((line) => !sameDrag(line, base.drag))
   return candidates.slice(0, count).map((line) => ({ line }))
 }
@@ -631,7 +659,12 @@ export function resolveVariants(
 
   const sourceState = request.sourceUrl !== undefined ? readShareUrl(request.sourceUrl, allowedOrigins) : undefined
   const startingState = sourceState ?? { ...DEFAULT_STATE, seed: anySeed(random) }
-  const baseApplied = request.changes ? applyPatch(startingState, request.changes) : { state: startingState, query: toQuery(startingState), settings: resolveSettings(startingState), notes: [] }
+  const baseApplied = request.changes
+    ? applyPatch(startingState, request.changes)
+    : (() => {
+        const normalized = parseQuery(new URLSearchParams(toQuery(startingState)))
+        return { state: normalized, query: toQuery(normalized), settings: resolveSettings(normalized), notes: [] }
+      })()
   const baseState = baseApplied.state
   const baseNotes = baseApplied.notes
 

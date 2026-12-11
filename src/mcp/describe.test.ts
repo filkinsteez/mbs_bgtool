@@ -7,7 +7,11 @@ import { readShareUrl } from './links'
 describe('MCP options and summaries', () => {
   it('build structured options using designer-facing names directly from editor definitions', () => {
     const options = buildBackgroundOptions()
-    expect(options.moods.map((m) => m.name)).toEqual(['Sunrise', 'Contour', 'Rush'])
+    expect(options.moods.map((m) => [m.name, m.supportsDragLine])).toEqual([
+      ['Sunrise', false],
+      ['Contour', true],
+      ['Rush', true],
+    ])
     expect(options.packs.map((p) => p.name)).toEqual(PACKS.map((p) => p.name))
     expect(options.packs.find((p) => p.name === 'Primary')?.supportsLightMode).toBe(true)
     expect(options.packs.find((p) => p.name === 'Atmospheric')?.lightModeGround).toBe('Ice')
@@ -42,8 +46,10 @@ describe('MCP options and summaries', () => {
       'Format: iPhone 16, 1179 × 2556 px',
       'Filter: Pixel, Density 0.3, Asymmetrical off',
     ])
-    const dragged = describeState(readShareUrl('?mood=sunset&pack=primary&from=0,1&to=1,0&seed=4&format=iphone-16'))
+    const dragged = describeState(readShareUrl('?mood=contour&pack=primary&from=0,1&to=1,0&seed=4&format=iphone-16'))
     expect(dragged).toContain('Line: from (0, 1) to (1, 0)')
+    const ignoredSunriseLine = describeState(readShareUrl('?mood=sunset&pack=primary&from=0,1&to=1,0&seed=4&format=iphone-16'))
+    expect(ignoredSunriseLine).toContain('Line: none, so the light is where the seed puts it')
     const light = describeState(readShareUrl('?mood=rush&pack=atmospheric&mode=light&seed=9&format=custom&size=1200x628'))
     expect(light).toContain('Light mode: on, the ground is Ice')
     expect(light).toContain('Format: Custom size, 1200 × 628 px')

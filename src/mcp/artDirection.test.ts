@@ -83,12 +83,18 @@ describe('art direction and WCAG contrast measurement', () => {
       const base = makeLink({ mood, pack: 'Atmospheric', format: '9:16', filter: 'Grain', strength: 0.3, seed: 8 }).state
       const patches = buildArtDirectionCandidates(base, art, 3)
       const resolved = resolveCandidateStates(base, patches)
-      expect(resolved.length).toBeGreaterThanOrEqual(5)
+      if (mood === 'Sunrise') {
+        expect(resolved).toHaveLength(4)
+        expect(resolved.map((candidate) => candidate.state.seed)).toEqual([1, 2, 3, 4])
+      } else {
+        expect(resolved.length).toBeGreaterThanOrEqual(5)
+      }
       for (const candidate of resolved) {
         expect(candidate.state.pack).toBe('atmospheric')
         expect(candidate.state.format).toBe('9:16')
         expect(candidate.state.filter).toBe('grain')
         expect(candidate.state.strength).toBe(0.3)
+        if (mood === 'Sunrise') expect(candidate.state.drag).toBeUndefined()
       }
     }
   })

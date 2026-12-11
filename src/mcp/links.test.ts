@@ -42,12 +42,14 @@ describe('MCP links, origin checks, variants, and diffs', () => {
     expect(() => readShareUrl('not a share url', ORIGINS)).toThrow(LinkRequestError)
   })
 
-  it('open on defaults with a random seed when no link is given', () => {
+  it('open on defaults with a random seed when no link is given, wrapping Sunrise onto 1..4', () => {
     const { query, notes } = makeLink({}, () => 0.5)
-    expect(query).toBe('mood=sunset&look=merged&pack=bold&seed=51&format=16x9')
+    expect(query).toBe('mood=sunset&look=merged&pack=bold&seed=3&format=16x9')
     expect(notes).toEqual([])
     expect(makeLink({}, () => 0).state.seed).toBe(1)
-    expect(makeLink({}, () => 0.999999).state.seed).toBe(100)
+    expect(makeLink({}, () => 0.999999).state.seed).toBe(4)
+    expect(makeLink({ mood: 'Contour' }, () => 0.5).state.seed).toBe(51)
+    expect(makeLink({ mood: 'Contour' }, () => 0.999999).state.seed).toBe(100)
   })
 
   it('round-trip a full Share link with designer names and exact query format', () => {
@@ -68,7 +70,8 @@ describe('MCP links, origin checks, variants, and diffs', () => {
   it('keep an existing Share link intact when no changes are requested', () => {
     for (const link of [
       `${DEFAULT_APP_ORIGIN}/?mood=rush&look=split&pack=primary&mix=white:75,meta-blue:15,near-black:10&seed=4&format=9x16`,
-      '?mood=sunset&look=merged&pack=bold&from=0,1&to=1,0&seed=4&format=custom&size=1200x628&filter=pixel&strength=0.3&asymmetrical=off',
+      '?mood=contour&look=merged&pack=bold&from=0,1&to=1,0&seed=4&format=custom&size=1200x628&filter=pixel&strength=0.3&asymmetrical=off',
+      '?mood=sunset&look=merged&pack=bold&seed=4&format=custom&size=1200x628&filter=pixel&strength=0.3&asymmetrical=off',
       'mood=contour&look=merged&pack=atmospheric&mode=light&mix=meta-blue:70,steel:10,slate:10,near-black:10&seed=12&format=iphone-16',
     ]) {
       const { query, notes } = makeLink({ link }, Math.random, ORIGINS)
@@ -76,10 +79,14 @@ describe('MCP links, origin checks, variants, and diffs', () => {
       expect(query).toBe(link.slice(link.indexOf('?') + 1))
       expect(notes).toEqual([])
     }
+    const legacySunrise = makeLink({ link: '?mood=sunset&pack=bold&seed=17&from=0.1,0.9&to=0.9,0.1' }, Math.random, ORIGINS)
+    expect(legacySunrise.state.seed).toBe(1)
+    expect(legacySunrise.state.drag).toBeUndefined()
+    expect(legacySunrise.query).toBe('mood=sunset&look=merged&pack=bold&seed=1&format=16x9')
   })
 
   it('apply explicit variants to one shared starting state and preserve untouched fields', () => {
-    const sourceUrl = `${DEFAULT_APP_ORIGIN}/?mood=sunset&look=merged&pack=elemental&mix=tan:10,lime:10,forest:10,meta-blue:40,plum:30&seed=19&format=16x9&filter=grain&strength=0.6`
+    const sourceUrl = `${DEFAULT_APP_ORIGIN}/?mood=contour&look=merged&pack=elemental&mix=tan:10,lime:10,forest:10,meta-blue:40,plum:30&seed=19&format=16x9&filter=grain&strength=0.6`
     const batch = resolveVariants(
       {
         sourceUrl,
@@ -100,6 +107,10 @@ describe('MCP links, origin checks, variants, and diffs', () => {
       expect(variant.settings.mix).toEqual({ Tan: 10, Lime: 10, Forest: 10, 'Meta Blue': 40, Plum: 30 })
       expect(variant.changedSettings.map((c) => c.field)).toEqual(['line'])
     }
+    expect(() => makeLink({ mood: 'Sunrise', line: { from: [0.1, 0.9], to: [0.9, 0.1] } })).toThrow(/Sunrise is locked to its 4 fixed crops/)
+    expect(() => resolveVariants({ changes: { mood: 'Sunrise' }, vary: 'placement' }, ORIGINS)).toThrow(/Sunrise is locked to its 4 fixed crops/)
+    const sunriseOptions = resolveVariants({ changes: { mood: 'Sunrise' }, vary: 'option', count: 4 }, ORIGINS)
+    expect(sunriseOptions.variants.map((v) => v.settings.seed)).toEqual([1, 2, 3, 4])
   })
 
   it('generate three placement variations while holding palette, mood, seed, filter, and dimensions fixed', () => {

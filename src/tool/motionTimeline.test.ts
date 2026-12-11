@@ -120,41 +120,52 @@ describe('the keys on the track', () => {
 })
 
 describe('the path', () => {
-  const state = parseQuery(new URLSearchParams('mood=sunset&pack=bold&seed=3&format=16x9'))
+  const contourState = parseQuery(new URLSearchParams('mood=contour&pack=bold&seed=3&format=16x9'))
+  const sunriseState = parseQuery(new URLSearchParams('mood=sunset&pack=bold&seed=3&format=16x9'))
   const aspect = 16 / 9
 
   it('is the line drawn on the background, when there is one', () => {
     const drawn: LightDrag = { from: [0.3, 0.8], to: [0.7, 0.2] }
-    expect(motionLine(state.look, state.seed, aspect, drawn)).toBe(drawn)
+    expect(motionLine(contourState.look, contourState.seed, aspect, drawn)).toBe(drawn)
   })
 
   it("is the mood's default line when nothing is drawn yet", () => {
     for (const look of Object.values(MOOD_LOOKS)) expect(motionLine(look, 3, aspect, undefined)).toEqual(defaultLine(look, 3, aspect))
   })
 
-  it('needs no new link parameter: the link with the path as its line is the link to the drawn line', () => {
+  it('needs no new link parameter on draggable moods: the link with the path as its line is the link to the drawn line', () => {
     const drawn: LightDrag = { from: [0.3, 0.8], to: [0.7, 0.2] }
-    const key = timelineKey({ ...state, drag: drawn }, drawn)
+    const key = timelineKey({ ...contourState, drag: drawn }, drawn)
     expect(key).toContain('from=0.3,0.8&to=0.7,0.2')
-    expect(Object.fromEntries(new URLSearchParams(key))).toMatchObject({ mood: 'sunset', pack: 'bold', seed: '3', format: '16x9' })
+    expect(Object.fromEntries(new URLSearchParams(key))).toMatchObject({ mood: 'contour', pack: 'bold', seed: '3', format: '16x9' })
+  })
+
+  it('keeps Sunrise links free of from/to while still resetting on mood, pack, seed, mix, filter or format changes', () => {
+    const path = defaultLine(sunriseState.look, sunriseState.seed, aspect)
+    const key = timelineKey(sunriseState, path)
+    expect(key).not.toContain('from=')
+    expect(key).not.toContain('to=')
+    expect(timelineKey({ ...sunriseState, drag: path }, path)).toBe(key)
+    expect(timelineKey({ ...sunriseState, seed: 4 }, defaultLine(sunriseState.look, 4, aspect))).not.toBe(key)
+    expect(timelineKey({ ...sunriseState, pack: 'elemental' }, path)).not.toBe(key)
   })
 
   it('keeps the playhead where it is when the default line stays as the line, as if it had been dragged', () => {
-    const path = defaultLine(state.look, state.seed, aspect)
-    expect(timelineKey({ ...state, drag: undefined }, path)).toBe(timelineKey({ ...state, drag: path }, path))
+    const path = defaultLine(contourState.look, contourState.seed, aspect)
+    expect(timelineKey({ ...contourState, drag: undefined }, path)).toBe(timelineKey({ ...contourState, drag: path }, path))
   })
 
   it('moves the playhead to the end for a new line, mood, pack, seed, mix, filter or format', () => {
     const path: LightDrag = { from: [0.3, 0.8], to: [0.7, 0.2] }
-    const key = timelineKey({ ...state, drag: path }, path)
+    const key = timelineKey({ ...contourState, drag: path }, path)
     const other: LightDrag = { from: [0.3, 0.8], to: [0.7, 0.25] }
-    expect(timelineKey({ ...state, drag: other }, other)).not.toBe(key)
-    expect(timelineKey({ ...state, mood: 'contour', look: MOOD_LOOKS.contour, drag: path }, path)).not.toBe(key)
-    expect(timelineKey({ ...state, pack: 'elemental', drag: path }, path)).not.toBe(key)
-    expect(timelineKey({ ...state, seed: 4, drag: path }, path)).not.toBe(key)
-    expect(timelineKey({ ...state, mix: { ...state.mix, shares: [0.7, 0.1, 0.1, 0.1] }, drag: path }, path)).not.toBe(key)
-    expect(timelineKey({ ...state, filter: 'grain', drag: path }, path)).not.toBe(key)
-    expect(timelineKey({ ...state, format: '9:16', drag: path }, path)).not.toBe(key)
+    expect(timelineKey({ ...contourState, drag: other }, other)).not.toBe(key)
+    expect(timelineKey({ ...contourState, mood: 'rush', look: MOOD_LOOKS.rush, drag: path }, path)).not.toBe(key)
+    expect(timelineKey({ ...contourState, pack: 'elemental', drag: path }, path)).not.toBe(key)
+    expect(timelineKey({ ...contourState, seed: 4, drag: path }, path)).not.toBe(key)
+    expect(timelineKey({ ...contourState, mix: { ...contourState.mix, shares: [0.7, 0.1, 0.1, 0.1] }, drag: path }, path)).not.toBe(key)
+    expect(timelineKey({ ...contourState, filter: 'grain', drag: path }, path)).not.toBe(key)
+    expect(timelineKey({ ...contourState, format: '9:16', drag: path }, path)).not.toBe(key)
   })
 
   it('starts the growth at 5% of the path, or more on a path too short for 5% of it to count as a line', () => {

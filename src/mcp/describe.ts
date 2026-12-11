@@ -16,13 +16,13 @@ import { POINT_REACH, type LightPoint } from '@/tool/controls'
 import { RATIO_MAX, SIDE_MAX, SIDE_MIN, sizeLabel } from '@/tool/customSize'
 import { DEFAULT_FILTER, FILTER_OPTIONS, STRENGTH_LABELS } from '@/tool/filterControl'
 import { CHOICE_TITLES, MOOD_CHOICES, shownChoice } from '@/tool/moodChoices'
-import { customMix, frameSize, isLight, SEED_MAX, SEED_MIN, type ToolState } from '@/tool/state'
+import { allowsMoodDrag, customMix, frameSize, isLight, SEED_MAX, SEED_MIN, SUNRISE_CROP_COUNT, type ToolState } from '@/tool/state'
 import { NAMED_REGION_LIST } from './artDirection'
 import { defaultMixRecord, listWords, MOOD_BY_NAME, moodLabel, percent, type MoodName, type SettingChange } from './links'
 
 /** What each mood draws, in plain words. */
 const MOOD_LINES: Readonly<Record<MoodId, string>> = {
-  sunset: 'bands of color stacked along a line, like a sky at sunrise',
+  sunset: 'broadly blurred 10:1 crops of the Meta symbol in four fixed positions',
   contour: "light along the curved edge of a crop of the Meta logo's outline",
   rush: 'soft bands of light smeared along their length, like a long exposure',
 }
@@ -123,7 +123,7 @@ export function buildBackgroundOptions() {
       description: MOOD_LINES[mood],
       optionKind,
       options: choices,
-      supportsDragLine: true,
+      supportsDragLine: allowsMoodDrag(mood),
       lineBounds: { min: -POINT_REACH, max: 1 + POINT_REACH },
     }
   })
@@ -211,9 +211,9 @@ export function optionsText(): string {
     '',
     `Mix rules: percent per color by name, e.g. {"Meta Blue": 60, "Plum": 40}. Omitted colors are off. At least ${MIN_COLORS_ON} colors on, at most ${percent(MAX_SHARE)} per color, in ${percent(MIX_STEP)} steps totaling 100%.`,
     '',
-    `Seeds: ${SEED_MIN} to ${SEED_MAX}. Same seed keeps the same composition across packs.`,
+    `Seeds: ${SEED_MIN} to ${SEED_MAX} for Contour and Rush; Sunrise locks to its ${SUNRISE_CROP_COUNT} fixed positions (seeds ${SEED_MIN} to ${SUNRISE_CROP_COUNT}). Same seed keeps the same composition across packs.`,
     '',
-    `Placement line: {"from": [x, y], "to": [x, y]} in frame units from top-left (${-POINT_REACH} to ${1 + POINT_REACH}). Light is strongest at "from" and ends at "to". Pass null to clear.`,
+    `Placement line (Contour and Rush only): {"from": [x, y], "to": [x, y]} in frame units from top-left (${-POINT_REACH} to ${1 + POINT_REACH}). Light is strongest at "from" and ends at "to". Pass null to clear.`,
     '',
     'Output sizes:',
     `- Aspect ratios at 4K: ${EXPORT_ASPECTS.map((aspect) => `${aspect} (${sizeLabel(FORMAT_SIZES[aspect])} px)`).join(', ')}`,

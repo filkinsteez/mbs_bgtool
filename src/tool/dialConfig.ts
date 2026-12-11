@@ -4,7 +4,7 @@ import { hasLightMode, lightMix } from '@/light/color/lightMode'
 import { defaultMix, mixFromShares, type ColorMix } from '@/light/color/mix'
 import { sizeName } from './customSize'
 import { filterDials, readFilter, STRENGTH_DIAL_KEYS, STRENGTH_LABELS, type FilterChoice } from './filterControl'
-import { DEFAULT_STATE, frameSize, MOOD_LOOKS, readFormat, readSeed, SEED_MAX, SEED_MIN, type FormatChoice, type ToolState } from './state'
+import { DEFAULT_STATE, frameSize, MOOD_LOOKS, readFormat, readSeed, SEED_MAX, SEED_MIN, seedForMood, type FormatChoice, type ToolState } from './state'
 
 export const PANEL_ID = 'tool'
 export const PANEL_NAME = 'Background'
@@ -133,7 +133,7 @@ export function buildDialConfig(initial: ToolState, exportLabel: string, filter:
 export function readToolState(values: Readonly<Record<string, unknown>>, mood: MoodId): ToolState {
   const packValue = values[PACK_DIAL_KEY]
   const pack = typeof packValue === 'string' && isPackId(packValue) ? packValue : DEFAULT_STATE.pack
-  const seed = readSeed(values[SEED_DIAL_KEY], DEFAULT_STATE.seed)
+  const seed = seedForMood(mood, readSeed(values[SEED_DIAL_KEY], DEFAULT_STATE.seed))
   const light = values[LIGHT_DIAL_KEY] === true && hasLightMode(getPack(pack))
   const mix = panelMix(values, pack)
   return {

@@ -26,6 +26,10 @@
   cursor: grabbing;
 }
 
+.tool-stage[data-draggable='false'] {
+  cursor: default;
+}
+
 /* The image, and the timeline under it. */
 .tool-stage-column {
   flex: none;

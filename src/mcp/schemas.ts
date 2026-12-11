@@ -31,7 +31,7 @@ export const settingsPatchSchema = z.object({
   option: z
     .string()
     .optional()
-    .describe('Mood preset option by name: Rise, Corner, or Side (Sunrise); Bend, Horizon, or Wash (Contour). Sets seed and line. Not available for Rush.'),
+    .describe('Mood preset option by name: Arch, Cross, Outer, or Inner (Sunrise); Bend, Horizon, or Wash (Contour). Sets seed and line. Not available for Rush.'),
   pack: z
     .string()
     .optional()

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { getPack } from '@/light'
 import { defaultMix, mixFromShares, mixPercents, setStep } from '@/light/color/mix'
 import {
+  allowsMoodDrag,
   customMix,
   DEFAULT_STATE,
   MOOD_IDS,
@@ -14,6 +15,8 @@ import {
   SEED_MAX,
   SEED_MIN,
   sceneLook,
+  seedForMood,
+  SUNRISE_CROP_COUNT,
   toQuery,
   type ToolState,
 } from './state'
@@ -89,8 +92,8 @@ describe('tool state in the URL', () => {
 
   it("ignores old links' Softness, Horizon and Light position, and no longer writes them", () => {
     const old = parseQuery(new URLSearchParams('mood=sunset&look=ramp&seed=7&softness=0.3&horizon=0.7'))
-    expect(old).toEqual({ ...DEFAULT_STATE, seed: 7 })
-    expect(toQuery(old)).toBe('mood=sunset&look=merged&pack=bold&seed=7&format=16x9')
+    expect(old).toEqual({ ...DEFAULT_STATE, seed: 3 })
+    expect(toQuery(old)).toBe('mood=sunset&look=merged&pack=bold&seed=3&format=16x9')
     const contour = parseQuery(new URLSearchParams('mood=contour&look=beam&light=0.9'))
     expect(contour).toMatchObject({ mood: 'contour', look: 'contour.merged' })
     expect(toQuery(contour)).not.toMatch(/softness|horizon|light/)
@@ -166,7 +169,7 @@ describe('the look in the URL', () => {
         expect(sceneLook(state), `${mood} seed ${seed}`).toBe(MOOD_LOOKS[mood])
       }
     }
-    expect(toQuery(parseQuery({ mood: 'sunset', seed: '7' }))).toBe('mood=sunset&look=merged&pack=bold&seed=7&format=16x9')
+    expect(toQuery(parseQuery({ mood: 'sunset', seed: '7' }))).toBe('mood=sunset&look=merged&pack=bold&seed=3&format=16x9')
     expect(toQuery(parseQuery({ mood: 'contour', seed: '7' }))).toBe('mood=contour&look=merged&pack=bold&seed=7&format=16x9')
   })
 
@@ -190,9 +193,9 @@ describe('seed', () => {
     expect([SEED_MIN, SEED_MAX]).toEqual([1, 100])
   })
 
-  it('opens an old link with a seed above 100 at ((seed - 1) mod 100) + 1', () => {
-    expect(parseQuery({ seed: '7976' }).seed).toBe(76)
-    expect(toQuery(parseQuery({ seed: '7976' }))).toContain('seed=76&')
+  it('opens an old link with a seed above 100 at ((seed - 1) mod 100) + 1 for Contour and Rush', () => {
+    expect(parseQuery({ mood: 'contour', seed: '7976' }).seed).toBe(76)
+    expect(toQuery(parseQuery({ mood: 'contour', seed: '7976' }))).toContain('seed=76&')
     const cases: [string, number][] = [
       ['100', 100],
       ['101', 1],
@@ -202,7 +205,7 @@ describe('seed', () => {
       ['9999', 99],
       ['150.6', 51],
     ]
-    for (const [seed, expected] of cases) expect(parseQuery({ seed }).seed, seed).toBe(expected)
+    for (const [seed, expected] of cases) expect(parseQuery({ mood: 'contour', seed }).seed, seed).toBe(expected)
   })
 
   it('keeps 100 old seeds in a row apart', () => {
@@ -212,10 +215,12 @@ describe('seed', () => {
     expect(Math.max(...seeds)).toBe(100)
   })
 
-  it('keeps seeds from 1 to 100 as they are and falls back for anything else', () => {
-    for (let seed = 1; seed <= 100; seed++) expect(parseQuery({ seed: String(seed) }).seed).toBe(seed)
-    for (const seed of ['0', '-3', '0.4']) expect(parseQuery({ seed }).seed, seed).toBe(1)
-    for (const seed of ['', 'abc', 'NaN', 'Infinity']) expect(parseQuery({ seed }).seed, seed).toBe(DEFAULT_STATE.seed)
+  it('keeps seeds from 1 to 100 as they are for Contour and Rush and falls back for anything else', () => {
+    for (const mood of ['contour', 'rush'] as const) {
+      for (let seed = 1; seed <= 100; seed++) expect(parseQuery({ mood, seed: String(seed) }).seed).toBe(seed)
+      for (const seed of ['0', '-3', '0.4']) expect(parseQuery({ mood, seed }).seed, seed).toBe(1)
+      for (const seed of ['', 'abc', 'NaN', 'Infinity']) expect(parseQuery({ mood, seed }).seed, seed).toBe(DEFAULT_STATE.seed)
+    }
     expect(readSeed(undefined, 7)).toBe(7)
   })
 
@@ -241,8 +246,8 @@ describe('seed', () => {
 
 describe('dragged line in the URL', () => {
   const dragged: ToolState = {
-    mood: 'sunset',
-    look: 'sunset.merged',
+    mood: 'contour',
+    look: 'contour.merged',
     pack: 'elemental',
     seed: 77,
     format: '9:16',
@@ -254,19 +259,19 @@ describe('dragged line in the URL', () => {
     light: false,
   }
 
-  it('round-trips a line, written after the pack with its commas as they are', () => {
+  it('round-trips a line for draggable moods, written after the pack with its commas as they are', () => {
     const query = toQuery(dragged)
-    expect(query).toBe('mood=sunset&look=merged&pack=elemental&from=0.312,0.681&to=0.75,0.2&seed=77&format=9x16')
+    expect(query).toBe('mood=contour&look=merged&pack=elemental&from=0.312,0.681&to=0.75,0.2&seed=77&format=9x16')
     expect(parseQuery(new URLSearchParams(query))).toEqual(dragged)
     expect(parseQuery({ ...Object.fromEntries(new URLSearchParams(query)) })).toEqual(dragged)
     expect(parseQuery(new URLSearchParams(toQuery({ ...dragged, filter: 'grain', strength: 0.4 })))).toEqual({ ...dragged, filter: 'grain', strength: 0.4 })
   })
 
-  it('keeps line ends past the frame edges within the drag reach', () => {
-    const state = { ...dragged, mood: 'contour', look: 'contour.merged', drag: { from: [-0.5, 1.5], to: [1.5, -0.5] } } as const
+  it('keeps line ends past the frame edges within the drag reach for Contour and Rush', () => {
+    const state = { ...dragged, drag: { from: [-0.5, 1.5], to: [1.5, -0.5] } } as const
     expect(parseQuery(new URLSearchParams(toQuery(state)))).toEqual(state)
-    expect(parseQuery({ from: '-3,9', to: '0.5,0.5' }).drag).toEqual({ from: [-0.5, 1.5], to: [0.5, 0.5] })
-    expect(parseQuery({ from: '0.12345,0.98765', to: '0.5,0.5' }).drag).toEqual({ from: [0.123, 0.988], to: [0.5, 0.5] })
+    expect(parseQuery({ mood: 'contour', from: '-3,9', to: '0.5,0.5' }).drag).toEqual({ from: [-0.5, 1.5], to: [0.5, 0.5] })
+    expect(parseQuery({ mood: 'rush', from: '0.12345,0.98765', to: '0.5,0.5' }).drag).toEqual({ from: [0.123, 0.988], to: [0.5, 0.5] })
   })
 
   it('reads old links without a line as before and writes them without the removed controls', () => {
@@ -280,13 +285,56 @@ describe('dragged line in the URL', () => {
   it('ignores lines it cannot read, a missing end, and lines too short to have a direction', () => {
     for (const value of ['', 'abc', '0.5', '0.5,', ',0.5', '0.5,0.5,0.5', 'NaN,1', '0.5;0.5', 'Infinity,0']) {
       expect(parsePoint(value), value).toBeUndefined()
-      expect(parseQuery({ from: value, to: '0.5,0.5' }), value).toEqual(DEFAULT_STATE)
-      expect(parseQuery({ from: '0.2,0.2', to: value }), value).toEqual(DEFAULT_STATE)
+      expect(parseQuery({ mood: 'contour', from: value, to: '0.5,0.5' }).drag, value).toBeUndefined()
+      expect(parseQuery({ mood: 'contour', from: '0.2,0.2', to: value }).drag, value).toBeUndefined()
     }
     expect(parsePoint(undefined)).toBeUndefined()
     expect(parseDrag('0.2,0.2', undefined)).toBeUndefined()
     expect(parseDrag('0.2,0.2', '0.2005,0.2')).toBeUndefined()
     expect(parseDrag('0.2,0.2', '0.21,0.2')).toEqual({ from: [0.2, 0.2], to: [0.21, 0.2] })
+  })
+})
+
+describe('Sunrise locked crops', () => {
+  it('disables drag only for Sunrise while Contour and Rush stay draggable', () => {
+    expect(SUNRISE_CROP_COUNT).toBe(4)
+    expect(allowsMoodDrag('sunset')).toBe(false)
+    expect(allowsMoodDrag('contour')).toBe(true)
+    expect(allowsMoodDrag('rush')).toBe(true)
+  })
+
+  it('wraps any seed onto 1..4 for Sunrise while keeping 1..100 for Contour and Rush', () => {
+    for (const [input, expected] of [
+      [1, 1],
+      [2, 2],
+      [3, 3],
+      [4, 4],
+      [5, 1],
+      [7, 3],
+      [17, 1],
+      [76, 4],
+      [7976, 4],
+      [0, 1],
+    ] as const) {
+      expect(seedForMood('sunset', input), `sunset ${input}`).toBe(expected)
+    }
+    expect(seedForMood('contour', 17)).toBe(17)
+    expect(seedForMood('rush', 76)).toBe(76)
+  })
+
+  it('ignores from/to and wraps seeds > 4 onto 1..4 in parseQuery and toQuery for Sunrise', () => {
+    const parsed = parseQuery(new URLSearchParams('mood=sunset&pack=bold&seed=17&from=0.1,0.9&to=0.9,0.1'))
+    expect(parsed.seed).toBe(1)
+    expect(parsed.drag).toBeUndefined()
+    expect(toQuery(parsed)).toBe('mood=sunset&look=merged&pack=bold&seed=1&format=16x9')
+
+    const dirty: ToolState = {
+      ...DEFAULT_STATE,
+      mood: 'sunset',
+      seed: 17,
+      drag: { from: [0.1, 0.9], to: [0.9, 0.1] },
+    }
+    expect(toQuery(dirty)).toBe('mood=sunset&look=merged&pack=bold&seed=1&format=16x9')
   })
 })
 

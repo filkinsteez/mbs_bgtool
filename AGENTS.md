@@ -126,11 +126,20 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
   `469:7`): built from broadly blurred 10:1 crops of the official Meta
   symbol (`src/light/recipes/sunset/symbolField.ts`, `symbolCrops.ts`,
   `src/light/color/sunsetStage.ts`), using pack-only Oklab transitions
-  sized by the sliders with Contour-style dragging (the crop stays
-  anchored while short drags hug a stretch of the symbol curve and long
-  drags open to the full sweep). Sunrise has four single-row Position
-  tiles (`Arch`, `Cross`, `Outer`, `Inner`, seeds 1–4) covering four
-  distinct quadrants, plus Shuffle across 24 curated 10:1 crops.
+  sized by the sliders. On 2026-12-11, following Chris Cusson's feedback
+  ("I'd go further and just remove the drag feature all together. I
+  wonder if the solution to start is just have these 4 (or similar)
+  locked crops and the only thing you can mess with is the colors"), the
+  owner locked Sunrise to its four single-row Position tiles (`Arch`,
+  `Cross`, `Outer`, `Inner`, seeds 1–4): Sunrise has no Shuffle button,
+  no canvas dragging (`cursor: default`), no drag hint pill, and no drag
+  arrow or motion path overlay. Any higher seed wraps onto `1..4`
+  (`((seed - 1) % 4) + 1`), and `from`/`to` URL params are ignored and
+  stripped on Sunrise. Sunrise timeline playback, scrubbing, duration,
+  and Export video still animate each locked crop along its built-in
+  default reveal path without drawing an arrow or writing `from`/`to`.
+  Contour and Rush stay unchanged (both keep canvas dragging, the drag
+  hint, the motion path overlay, and Shuffle).
 - Colors that are neighbours in the hue order blend through the color
   between them, as on the owner's slide (owner, 2026-11-11): Cyan fades
   through green into Yellow, and Meta Blue through indigo into Plum. The

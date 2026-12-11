@@ -249,17 +249,8 @@ export function buildArtDirectionCandidates(base: ToolState, art: ResolvedArtDir
   }
 
   if (base.mood === 'sunset') {
-    const drags = [
-      oriented([ox, oy], [rx, ry]),
-      oriented([ox, clamp01(oy + 0.3)], [rx, clamp01(ry - 0.25)]),
-      oriented([ox, clamp01(oy - 0.3)], [rx, clamp01(ry + 0.25)]),
-      oriented([clamp01(ox + (ox > 0.5 ? 0.08 : -0.08)), 0.88], [rx, 0.15]),
-      oriented([clamp01(ox + (ox > 0.5 ? 0.08 : -0.08)), 0.14], [rx, 0.88]),
-      oriented([ox, 0.5], [rx, 0.5]),
-      oriented([0.5, oy > 0.5 ? 0.92 : 0.08], [rx, ry]),
-    ].filter((d): d is LightDrag => d !== null)
-    for (const line of drags.slice(0, poolSize)) patches.push({ line })
-    return patches
+    // Sunrise is locked to its 4 fixed 10:1 Meta symbol crops (no drag line), so probe all 4 positions.
+    return (MOOD_CHOICES.sunset ?? []).map((choice) => ({ option: choice.name }))
   }
 
   // Rush: streaks start at `from` and run toward `to`.

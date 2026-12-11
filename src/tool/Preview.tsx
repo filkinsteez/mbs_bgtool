@@ -118,6 +118,8 @@ export interface PreviewProps {
   /** The export's size in pixels (the format's, or the custom size), which sets the frame's shape. */
   exportSize: FrameSize
   paused: boolean
+  /** Whether the stage accepts canvas drag and double-click reset gestures (false on Sunrise). */
+  draggable?: boolean
   /** Shows the drag hint on the image once the image is drawn. */
   hint: boolean
   /**
@@ -139,7 +141,20 @@ export interface PreviewProps {
   below?: ReactNode
 }
 
-export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, onReset, onSettle, path = null, pathEnd = null, below }: PreviewProps) {
+export function Preview({
+  scene,
+  exportSize,
+  paused,
+  draggable = true,
+  hint,
+  onDrag,
+  onDragging,
+  onReset,
+  onSettle,
+  path = null,
+  pathEnd = null,
+  below,
+}: PreviewProps) {
   const stageRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const belowRef = useRef<HTMLDivElement>(null)
@@ -161,7 +176,9 @@ export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, o
   const [dragging, setDragging] = useState(false)
   const [shownBox, setShownBox] = useState<Box | null>(null)
   const [cantDraw, setCantDraw] = useState(false)
-  const showDragHint = hint && !cantDraw && shownBox !== null
+  const activePressed = draggable && pressed
+  const activeDragging = draggable && dragging
+  const showDragHint = draggable && hint && !cantDraw && shownBox !== null
   // Every frame is drawn with the aspect the export has, which a box in whole pixels only comes near.
   const formatAspect = frameAspect(exportSize.width, exportSize.height)
   const target = stage ? fitBox(stage, exportSize, below ? BELOW_GAP + BELOW_HEIGHT : 0) : null
@@ -271,11 +288,11 @@ export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, o
   // The line shown is the one the image uses: both ends within the drag's reach.
   const drawLine = (line: LightDrag) => placeLine(lineRefs.current, clampPoint(line.from), clampPoint(line.to))
 
-  const showPath = path !== null && !dragging
+  const showPath = draggable && path !== null && !activeDragging
 
   useLayoutEffect(() => {
-    if (path && !dragging) placeLine(lineRefs.current, path.from, path.to)
-  }, [path, dragging])
+    if (showPath && path) placeLine(lineRefs.current, path.from, path.to)
+  }, [showPath, path])
 
   const sendLine = () => {
     lineFrameRef.current = 0
@@ -292,6 +309,7 @@ export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, o
   }
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (!draggable) return
     const frame = frameRef.current
     if (pressRef.current || !event.isPrimary || event.button !== 0 || !frame || frame.offsetWidth < 1) return
     if (event.target instanceof Node && belowRef.current?.contains(event.target)) return
@@ -301,6 +319,7 @@ export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, o
   }
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (!draggable) return
     const press = pressRef.current
     const frame = frameRef.current
     if (!press || event.pointerId !== press.id || !frame) return
@@ -321,7 +340,9 @@ export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, o
     pressRef.current = null
     if (lineFrameRef.current) {
       cancelAnimationFrame(lineFrameRef.current)
-      sendLine()
+      lineFrameRef.current = 0
+      if (draggable) sendLine()
+      else pendingRef.current = null
     }
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
     setPressed(false)
@@ -329,6 +350,10 @@ export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, o
       lastTapRef.current = null
       setDragging(false)
       handlersRef.current.onDragging(false)
+      return
+    }
+    if (!draggable) {
+      lastTapRef.current = null
       return
     }
     // A click or tap does nothing on its own; two in a row return the light to the seed's own direction and reach.
@@ -351,7 +376,8 @@ export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, o
     <div
       ref={stageRef}
       className="tool-stage"
-      data-pressed={pressed || undefined}
+      data-draggable={draggable ? undefined : 'false'}
+      data-pressed={activePressed || undefined}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={(event) => finishPress(event, false)}
@@ -360,44 +386,48 @@ export function Preview({ scene, exportSize, paused, hint, onDrag, onDragging, o
     >
       <div className="tool-stage-column">
         <div ref={frameRef} className="tool-frame" style={frameStyle}>
-          <svg
-            aria-hidden="true"
-            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none', display: dragging || showPath ? 'block' : 'none' }}
-          >
-            {DRAG_LINE_LAYERS.map((layer, index) => (
-              // The opacity is on the group, so the line doesn't show through its own dot and arrowhead.
-              <g key={layer.id} opacity={layer.opacity}>
-                <marker id={`tool-drag-start-${layer.id}`} markerUnits="userSpaceOnUse" markerWidth={12} markerHeight={12} refX={6} refY={6} overflow="visible">
-                  <circle cx={6} cy={6} r={5} fill={layer.color} stroke={layer.color} strokeWidth={layer.outline} />
-                </marker>
-                <marker id={`tool-drag-end-${layer.id}`} markerUnits="userSpaceOnUse" markerWidth={12} markerHeight={10} refX={9.4} refY={5} orient="auto" overflow="visible">
-                  <path d="M 1 1 L 10 5 L 1 9 Z" fill={layer.color} stroke={layer.color} strokeWidth={layer.outline} strokeLinejoin="round" />
-                </marker>
-                <line
-                  ref={(element) => void (lineRefs.current[index] = element)}
-                  stroke={layer.color}
-                  strokeWidth={layer.width}
-                  strokeLinecap="round"
-                  markerStart={`url(#tool-drag-start-${layer.id})`}
-                  markerEnd={`url(#tool-drag-end-${layer.id})`}
-                />
-                {showPath && pathEnd && (
-                  <circle
-                    className="tool-path-end"
-                    cx={percent(pathEnd[0])}
-                    cy={percent(pathEnd[1])}
-                    r={PATH_END_RADIUS}
-                    fill="none"
-                    stroke={layer.color}
-                    strokeWidth={layer.width + layer.outline}
-                  />
-                )}
-              </g>
-            ))}
-          </svg>
-          <p aria-hidden="true" className="tool-hint" data-shown={showDragHint || undefined}>
-            {DRAG_HINT}
-          </p>
+          {draggable && (
+            <>
+              <svg
+                aria-hidden="true"
+                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none', display: activeDragging || showPath ? 'block' : 'none' }}
+              >
+                {DRAG_LINE_LAYERS.map((layer, index) => (
+                  // The opacity is on the group, so the line doesn't show through its own dot and arrowhead.
+                  <g key={layer.id} opacity={layer.opacity}>
+                    <marker id={`tool-drag-start-${layer.id}`} markerUnits="userSpaceOnUse" markerWidth={12} markerHeight={12} refX={6} refY={6} overflow="visible">
+                      <circle cx={6} cy={6} r={5} fill={layer.color} stroke={layer.color} strokeWidth={layer.outline} />
+                    </marker>
+                    <marker id={`tool-drag-end-${layer.id}`} markerUnits="userSpaceOnUse" markerWidth={12} markerHeight={10} refX={9.4} refY={5} orient="auto" overflow="visible">
+                      <path d="M 1 1 L 10 5 L 1 9 Z" fill={layer.color} stroke={layer.color} strokeWidth={layer.outline} strokeLinejoin="round" />
+                    </marker>
+                    <line
+                      ref={(element) => void (lineRefs.current[index] = element)}
+                      stroke={layer.color}
+                      strokeWidth={layer.width}
+                      strokeLinecap="round"
+                      markerStart={`url(#tool-drag-start-${layer.id})`}
+                      markerEnd={`url(#tool-drag-end-${layer.id})`}
+                    />
+                    {showPath && pathEnd && (
+                      <circle
+                        className="tool-path-end"
+                        cx={percent(pathEnd[0])}
+                        cy={percent(pathEnd[1])}
+                        r={PATH_END_RADIUS}
+                        fill="none"
+                        stroke={layer.color}
+                        strokeWidth={layer.width + layer.outline}
+                      />
+                    )}
+                  </g>
+                ))}
+              </svg>
+              <p aria-hidden="true" className="tool-hint" data-shown={showDragHint || undefined}>
+                {DRAG_HINT}
+              </p>
+            </>
+          )}
           {cantDraw && (
             <p role="status" style={CANT_DRAW_STYLE}>
               {CANT_DRAW}

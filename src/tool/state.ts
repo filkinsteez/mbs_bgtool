@@ -42,6 +42,22 @@ export interface ToolState {
 export const MOOD_IDS: readonly MoodId[] = ['sunset', 'contour', 'rush']
 export const SEED_MIN = 1
 export const SEED_MAX = 100
+/** Sunrise is locked to its 4 fixed 10:1 Meta symbol crops (Arch, Cross, Outer, Inner; owner 2026-12-11). */
+export const SUNRISE_CROP_COUNT = 4
+
+/** Whether the mood allows canvas dragging and Shuffle. Sunrise is locked to its 4 fixed crops; Contour and Rush stay draggable. */
+export function allowsMoodDrag(mood: MoodId): boolean {
+  return mood !== 'sunset'
+}
+
+/**
+ * Maps a seed into the valid range for `mood`: `1..4` for Sunrise (wrapping any higher seed cleanly onto Arch, Cross,
+ * Outer, or Inner), and `SEED_MIN..SEED_MAX` for Contour and Rush.
+ */
+export function seedForMood(mood: MoodId, seed: number): number {
+  const clamped = readSeed(seed, DEFAULT_STATE.seed)
+  return mood === 'sunset' ? ((clamped - SEED_MIN) % SUNRISE_CROP_COUNT) + SEED_MIN : clamped
+}
 
 /**
  * The one look each mood draws, at every seed (owner, 2026-11-10 8:33 AM: the merged Sunrise and Contour looks are
@@ -180,8 +196,8 @@ export function parseQuery(query: QueryInput): ToolState {
   const mood = readParam(query, 'rush') === 'split' ? 'rush' : isMoodId(moodParam) ? moodParam : DEFAULT_STATE.mood
   const packParam = readParam(query, 'pack')
   const pack = packParam && isPackId(packParam) ? packParam : DEFAULT_STATE.pack
-  const seed = readSeed(readParam(query, 'seed'), DEFAULT_STATE.seed)
-  const drag = parseDrag(readParam(query, 'from'), readParam(query, 'to'))
+  const seed = seedForMood(mood, readSeed(readParam(query, 'seed'), DEFAULT_STATE.seed))
+  const drag = allowsMoodDrag(mood) ? parseDrag(readParam(query, 'from'), readParam(query, 'to')) : undefined
   const light = readParam(query, 'mode') === 'light' && hasLightMode(getPack(pack))
   const mix = parseMix(getPack(pack), readParam(query, 'mix'))
   return {
@@ -200,7 +216,8 @@ export function parseQuery(query: QueryInput): ToolState {
 /**
  * The URL query (without "?") that reproduces the state. The mix's and the line's commas are left as they are, so the
  * link stays readable. `mode=light` follows the pack, only while light mode is on. A custom size follows the format
- * (`format=custom&size=1200x628`). The filter goes last, and only when one is on.
+ * (`format=custom&size=1200x628`). The filter goes last, and only when one is on. Sunrise strips `from`/`to` and
+ * maps `seed` onto its 4 locked crops (`1..4`).
  */
 export function toQuery(state: ToolState): string {
   const head = new URLSearchParams([
@@ -209,10 +226,11 @@ export function toQuery(state: ToolState): string {
     ['pack', state.pack],
   ]).toString()
   const mix = customMix(state)
-  const drag = state.drag ? clampDrag(state.drag) : undefined
+  const drag = allowsMoodDrag(state.mood) && state.drag ? clampDrag(state.drag) : undefined
   const line = drag ? `from=${drag.from.join(',')}&to=${drag.to.join(',')}` : null
+  const seed = seedForMood(state.mood, state.seed)
   const tail = new URLSearchParams([
-    ['seed', String(state.seed)],
+    ['seed', String(seed)],
     ['format', formatToQuery(state.format)],
     ...(state.format === 'custom' ? [['size', sizeName(frameSize(state))]] : []),
   ]).toString()

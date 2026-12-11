@@ -6,19 +6,20 @@ import { buildDialConfig, LIGHT_DIAL_KEY, MIX_DIAL_KEY, mixPanelValue, MOOD_OPTI
 import { DEFAULT_STATE, parseQuery } from './state'
 
 describe('seed slider in the panel', () => {
-  it('sits right after the mood, runs 1 to 100 in steps of 1, and keeps its value when the mood changes', () => {
+  it('sits right after the mood, runs 1 to 100 in steps of 1, keeps its value across Contour/Rush, and wraps onto 1..4 on Sunrise', () => {
     const id = 'seed-check'
-    const start = parseQuery({ mood: 'sunset', seed: '7976' })
+    const start = parseQuery({ mood: 'contour', seed: '7976' })
     DialStore.registerPanel(id, 'Check', buildDialConfig(start, 'Export', 'none'))
     const controls = () => DialStore.getPanel(id)!.controls
     const after = (path: string) => controls()[controls().findIndex((control) => control.path === path) + 1]
     expect(after('mood')).toMatchObject({ type: 'slider', path: SEED_DIAL_KEY, label: 'Seed', min: 1, max: 100, step: 1 })
     expect(DialStore.getValue(id, SEED_DIAL_KEY)).toBe(76)
-    expect(readToolState(DialStore.getValues(id), 'sunset').seed).toBe(76)
+    expect(readToolState(DialStore.getValues(id), 'contour').seed).toBe(76)
 
     DialStore.updateValue(id, SEED_DIAL_KEY, 37)
-    DialStore.updateValue(id, 'mood', 'contour')
-    expect(readToolState(DialStore.getValues(id), 'contour').seed).toBe(37)
+    DialStore.updateValue(id, 'mood', 'rush')
+    expect(readToolState(DialStore.getValues(id), 'rush').seed).toBe(37)
+    expect(readToolState(DialStore.getValues(id), 'sunset').seed).toBe(1)
 
     expect(readToolState({}, 'sunset').seed).toBe(DEFAULT_STATE.seed)
     expect(readToolState({ [SEED_DIAL_KEY]: 'abc' }, 'sunset').seed).toBe(DEFAULT_STATE.seed)

@@ -31,14 +31,15 @@ describe('the options under the Mood tiles', () => {
     expect(sunset.map((choice) => choice.drag)).toEqual([undefined, undefined, undefined, undefined])
   })
 
-  it('ring the option whose seed and line the picture has, and none after Shuffle, a drag or a reset light', () => {
+  it('always rings one of the 4 locked crops on Sunrise, and rings none on Contour after Shuffle or a drag', () => {
     const first = sunset[0]
-    const otherSeed = [...Array(SEED_MAX).keys()].map((i) => i + 1).find((seed) => sunset.every((choice) => choice.seed !== seed))!
+    const otherContourSeed = [...Array(SEED_MAX).keys()].map((i) => i + 1).find((seed) => contour.every((choice) => choice.seed !== seed))!
     expect(shownChoice('sunset', first.seed, undefined)).toBe(first)
     expect(shownChoice('sunset', sunset[3].seed, undefined)).toBe(sunset[3])
-    expect(shownChoice('sunset', otherSeed, undefined)).toBeNull()
-    expect(shownChoice('sunset', first.seed, { from: [0.4, 0.9], to: [0.6, 0.1] })).toBeNull()
+    expect(shownChoice('sunset', 17, undefined)).toBe(first)
+    expect(shownChoice('sunset', first.seed, { from: [0.4, 0.9], to: [0.6, 0.1] })).toBe(first)
     expect(shownChoice('contour', contour[0].seed, undefined)).toBe(contour[0])
+    expect(shownChoice('contour', otherContourSeed, undefined)).toBeNull()
     expect(shownChoice('contour', contour[0].seed, { from: [0.5, 0.5], to: [0.9, 0.5] })).toBeNull()
     expect(shownChoice('rush', first.seed, undefined)).toBeNull()
   })
