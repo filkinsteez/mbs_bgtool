@@ -355,7 +355,9 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
   whichever pack is picked. No free color pickers: Colors shows each pack
   as a strip of its exact hexes, and you pick a pack. The strips sit in two
   rows of two (owner, 2026-11-13: "can you make the color palettes 2 rows
-  of 2?"). Every option's name
+  of 2?"), with Primary and Atmospheric on the top row and Elemental and
+  Bold on the bottom row while a plain link still opens on Bold (owner,
+  2026-12-11). Every option's name
   shows under its picture or strip, and inside the Filter options. The
   Filter options are rectangles of equal width that fill their row
   (owner, 2026-11-11: "can we have these be rectangular so they split the

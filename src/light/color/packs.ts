@@ -1,7 +1,7 @@
 import { linearToOklab } from './oklab'
 import { hexToLinear } from './srgb'
 
-export type PackId = 'primary' | 'bold' | 'elemental' | 'atmospheric'
+export type PackId = 'primary' | 'atmospheric' | 'elemental' | 'bold'
 
 export interface PackColor {
   name: string
@@ -28,14 +28,15 @@ export const PACKS: readonly ColorPack[] = [
     ],
   },
   {
-    id: 'bold',
-    name: 'Bold',
-    tagline: 'Blue amplified',
+    id: 'atmospheric',
+    name: 'Atmospheric',
+    tagline: 'Blue distilled',
     colors: [
       { name: 'Meta Blue', hex: '#0064E0' },
-      { name: 'Cyan', hex: '#1FCDF0' },
-      { name: 'Yellow', hex: '#FFD61E' },
-      { name: 'Orange-red', hex: '#FF4F00' },
+      { name: 'Ice', hex: '#F2F4F7' },
+      { name: 'Steel', hex: '#6A7788' },
+      { name: 'Slate', hex: '#384753' },
+      { name: 'Near-black', hex: '#1C2B33' },
     ],
   },
   {
@@ -51,15 +52,14 @@ export const PACKS: readonly ColorPack[] = [
     ],
   },
   {
-    id: 'atmospheric',
-    name: 'Atmospheric',
-    tagline: 'Blue distilled',
+    id: 'bold',
+    name: 'Bold',
+    tagline: 'Blue amplified',
     colors: [
       { name: 'Meta Blue', hex: '#0064E0' },
-      { name: 'Ice', hex: '#F2F4F7' },
-      { name: 'Steel', hex: '#6A7788' },
-      { name: 'Slate', hex: '#384753' },
-      { name: 'Near-black', hex: '#1C2B33' },
+      { name: 'Cyan', hex: '#1FCDF0' },
+      { name: 'Yellow', hex: '#FFD61E' },
+      { name: 'Orange-red', hex: '#FF4F00' },
     ],
   },
 ]
@@ -71,9 +71,9 @@ export const PACKS: readonly ColorPack[] = [
  */
 export const HUE_ORDER: Readonly<Record<PackId, readonly string[]>> = {
   primary: ['White', 'Meta Blue', 'Near-black'],
-  bold: ['Meta Blue', 'Cyan', 'Yellow', 'Orange-red'],
-  elemental: ['Tan', 'Lime', 'Forest', 'Meta Blue', 'Plum'],
   atmospheric: ['Meta Blue', 'Ice', 'Steel', 'Slate', 'Near-black'],
+  elemental: ['Tan', 'Lime', 'Forest', 'Meta Blue', 'Plum'],
+  bold: ['Meta Blue', 'Cyan', 'Yellow', 'Orange-red'],
 }
 
 /** The places of the pack's colors in its color list, in hue order (HUE_ORDER). */

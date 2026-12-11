@@ -88,12 +88,12 @@ describe('Oklab', () => {
 })
 
 describe('packs', () => {
-  it('match the color pack slide exactly, in order', () => {
+  it('match the color pack slide hexes and panel order', () => {
     expect(PACKS.map((pack) => [pack.id, pack.name, pack.tagline])).toEqual([
       ['primary', 'Primary', 'The default for anything evergreen'],
-      ['bold', 'Bold', 'Blue amplified'],
-      ['elemental', 'Elemental', 'Blue contextualized'],
       ['atmospheric', 'Atmospheric', 'Blue distilled'],
+      ['elemental', 'Elemental', 'Blue contextualized'],
+      ['bold', 'Bold', 'Blue amplified'],
     ])
     expect(getPack('primary').colors).toEqual([
       { name: 'Meta Blue', hex: '#0064E0' },
