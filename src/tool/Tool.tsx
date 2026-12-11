@@ -376,14 +376,9 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
       time={timeline.time}
       duration={timeline.duration}
       playing={timeline.playing}
-      loop={timeline.loop}
       onToggle={() => {
         setDragHint(false)
         timeline.toggle()
-      }}
-      onToggleLoop={() => {
-        setDragHint(false)
-        timeline.toggleLoop()
       }}
       onScrub={(seconds, phase) => {
         setDragHint(false)

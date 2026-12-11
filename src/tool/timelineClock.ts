@@ -9,7 +9,6 @@ export interface Playhead {
 export interface TimelineClockOptions {
   onChange: (playhead: Playhead) => void
   duration?: number
-  loop?: boolean
   now?: () => number
   requestFrame?: (callback: () => void) => number
   cancelFrame?: (id: number) => void
@@ -18,13 +17,11 @@ export interface TimelineClockOptions {
 /**
  * The timeline's playhead and its clock. The playhead starts at the end, where the picture is as drawn. Playing from
  * the end starts from the beginning, and playing from anywhere else goes on from there. While it plays the playhead
- * moves by the time since it started, once per animation frame, stopping at the end unless loop is on (when it wraps
- * cleanly from 0 s). While the pace isn't known (`setReady(false)`), playing holds the playhead where it is and goes
- * on from there once the pace is known.
+ * moves by the time since it started, once per animation frame, stopping at the end. While the pace isn't known
+ * (`setReady(false)`), playing holds the playhead where it is and goes on from there once the pace is known.
  */
 export class TimelineClock {
   private totalDuration: number
-  private looping: boolean
   private playhead: Playhead
   private ready = true
   private frame = 0
@@ -37,7 +34,6 @@ export class TimelineClock {
 
   constructor(private readonly options: TimelineClockOptions) {
     this.totalDuration = clampDuration(options.duration ?? TIMELINE_SECONDS)
-    this.looping = options.loop ?? false
     this.playhead = { time: this.totalDuration, playing: false }
     this.now = options.now ?? (() => performance.now())
     this.requestFrame = options.requestFrame ?? ((callback) => requestAnimationFrame(callback))
@@ -56,14 +52,6 @@ export class TimelineClock {
     return this.totalDuration
   }
 
-  get loop(): boolean {
-    return this.looping
-  }
-
-  setLoop(loop: boolean): void {
-    this.looping = loop
-  }
-
   /** Updates the timeline's duration: if resting at the end, stays at the new end; otherwise clamps to [0, duration]. */
   setDuration(seconds: number): void {
     const next = clampDuration(seconds)
@@ -77,15 +65,8 @@ export class TimelineClock {
     if (this.playhead.playing) {
       const liveTime = this.ready ? this.runFrom + (this.now() - this.runStart) / 1000 : this.playhead.time
       if (liveTime >= next) {
-        if (this.looping) {
-          const wrapped = liveTime % next
-          this.cancel()
-          this.set({ time: wrapped, playing: true })
-          this.run()
-        } else {
-          this.cancel()
-          this.set({ time: next, playing: false })
-        }
+        this.cancel()
+        this.set({ time: next, playing: false })
       } else {
         this.runStart = this.now()
         this.runFrom = liveTime
@@ -154,14 +135,6 @@ export class TimelineClock {
     if (!this.playhead.playing || !this.ready) return
     const time = this.runFrom + (this.now() - this.runStart) / 1000
     if (time >= this.totalDuration) {
-      if (this.looping) {
-        const wrapped = time % this.totalDuration
-        this.runStart = this.now()
-        this.runFrom = wrapped
-        this.set({ time: wrapped, playing: true })
-        this.frame = this.requestFrame(this.tick)
-        return
-      }
       this.set({ time: this.totalDuration, playing: false })
       return
     }

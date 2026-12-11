@@ -1,162 +1,117 @@
 /*
- * The motion timeline under the preview (owner, 2026-11-30, 2026-12-09 and 2026-12-10), across the stage within its
- * padding:
- * - Left: Play/Pause and Loop controls.
- * - Center: Time ruler with second markers and sub-second ticks over a clean track lane with subtle second grid
- *   hairlines and a vertical playhead needle.
+ * The motion timeline under the preview (owner, 2026-11-30, 2026-12-09, 2026-12-10 and 2026-12-11), across the stage
+ * within its padding, drawn like DialKit's controls in its dark theme values (no outer card or dark recessed trough):
+ * - Left: Play/Pause button.
+ * - Center: Single horizontal ruler track with second markers, sub-second ticks, and a vertical playhead needle.
  * - Right: Inline numeric duration box matching SizeFields.
  */
 .tool-timeline {
   display: flex;
-  align-items: stretch;
+  align-items: center;
+  gap: 6px;
   height: 100%;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 8px;
-  background: var(--chrome-1, #15161a);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
   user-select: none;
   -webkit-user-select: none;
 }
 
-.tool-timeline-controls {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  padding: 0 7px;
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.tool-timeline-play,
-.tool-timeline-loop {
+.tool-timeline-play {
   flex: none;
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 100%;
   padding: 0;
   border: none;
-  border-radius: 6px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.95);
   cursor: pointer;
   outline: 2px solid transparent;
   outline-offset: 2px;
-  transition:
-    background 0.15s,
-    color 0.15s,
-    box-shadow 0.15s;
-}
-
-.tool-timeline-play {
-  background: rgba(255, 255, 255, 0.07);
-  color: rgba(255, 255, 255, 0.95);
+  transition: background 0.15s;
 }
 
 .tool-timeline-play:hover {
-  background: rgba(255, 255, 255, 0.13);
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .tool-timeline-play:active {
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .tool-timeline-play svg {
-  width: 11px;
-  height: 11px;
+  width: 12px;
+  height: 12px;
   fill: currentColor;
-}
-
-.tool-timeline-loop {
-  background: transparent;
-  color: rgba(255, 255, 255, 0.45);
-}
-
-.tool-timeline-loop:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.85);
-}
-
-.tool-timeline-loop[aria-pressed='true'] {
-  background: rgba(0, 100, 224, 0.24);
-  color: #7cc0ff;
-  box-shadow: inset 0 0 0 1px rgba(74, 158, 255, 0.42);
-}
-
-.tool-timeline-loop[aria-pressed='true']:hover {
-  background: rgba(0, 100, 224, 0.32);
-  color: #a6d4ff;
-}
-
-.tool-timeline-loop svg {
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .tool-timeline-track {
   position: relative;
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
   height: 100%;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
   cursor: pointer;
   touch-action: none;
   outline: 2px solid transparent;
-  outline-offset: -2px;
+  outline-offset: 2px;
+  transition: background 0.15s;
+}
+
+.tool-timeline-track:hover {
+  background: rgba(255, 255, 255, 0.075);
 }
 
 .tool-timeline-play:focus-visible,
-.tool-timeline-loop:focus-visible {
-  outline-color: rgba(255, 255, 255, 0.9);
-}
-
 .tool-timeline-track:focus-visible {
-  outline: 1.5px solid rgba(255, 255, 255, 0.65);
-  outline-offset: -1.5px;
+  outline-color: rgba(255, 255, 255, 0.95);
 }
 
-/* ── Time ruler ── */
+/* ── Time ruler & single horizontal rail ── */
 .tool-timeline-ruler {
-  position: relative;
-  flex: none;
-  height: 22px;
-  background: rgba(255, 255, 255, 0.02);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  position: absolute;
+  inset: 0;
   pointer-events: none;
+}
+
+.tool-timeline-rail {
+  position: absolute;
+  right: 14px;
+  bottom: 8px;
+  left: 14px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .tool-timeline-tick {
   position: absolute;
-  bottom: 0;
+  bottom: 8px;
   width: 1px;
   transform: translateX(-0.5px);
   pointer-events: none;
 }
 
 .tool-timeline-tick-major {
-  height: 7px;
-  background: rgba(255, 255, 255, 0.34);
+  height: 9px;
+  background: rgba(255, 255, 255, 0.42);
 }
 
 .tool-timeline-tick-medium {
-  height: 4.5px;
-  background: rgba(255, 255, 255, 0.2);
+  height: 5.5px;
+  background: rgba(255, 255, 255, 0.24);
 }
 
 .tool-timeline-tick-fine {
-  height: 2.5px;
-  background: rgba(255, 255, 255, 0.12);
+  height: 3px;
+  background: rgba(255, 255, 255, 0.13);
 }
 
 .tool-timeline-tick-label {
   position: absolute;
-  top: -13px;
+  bottom: 13px;
   left: 0;
-  color: rgba(255, 255, 255, 0.5);
+  color: rgba(255, 255, 255, 0.62);
   font-size: 10px;
   font-weight: 500;
   line-height: 10px;
@@ -176,29 +131,6 @@
   transform: translateX(calc(-100% + 2px));
 }
 
-/* ── Track lane ── */
-.tool-timeline-lane {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  background: rgba(0, 0, 0, 0.26);
-  pointer-events: none;
-}
-
-.tool-timeline-grid {
-  position: absolute;
-  inset: 0;
-}
-
-.tool-timeline-grid-line {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 1px;
-  transform: translateX(-0.5px);
-  background: rgba(255, 255, 255, 0.06);
-}
-
 /* ── Playhead ── */
 .tool-timeline-playhead {
   position: absolute;
@@ -211,23 +143,23 @@
 
 .tool-timeline-playhead-cap {
   position: absolute;
-  top: 13px;
+  top: 17px;
   left: 0;
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 7px;
   fill: rgba(255, 255, 255, 0.96);
   transform: translateX(-50%);
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7));
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
 }
 
 .tool-timeline-playhead-stem {
   position: absolute;
-  top: 19px;
-  bottom: 0;
+  top: 21px;
+  bottom: 4px;
   left: -0.75px;
   width: 1.5px;
+  border-radius: 1px;
   background: rgba(255, 255, 255, 0.94);
-  box-shadow: 0 0 3px rgba(0, 0, 0, 0.55);
 }
 
 /* Unobtrusive live time pill shown only while actively scrubbing. */
@@ -251,43 +183,33 @@
   z-index: 10;
 }
 
-/* ── Right duration numeric field (matches SizeFields) ── */
-.tool-timeline-end {
+/* ── Right duration numeric field (matches DialKit / SizeFields) ── */
+.tool-timeline-duration {
   flex: none;
   display: flex;
   align-items: center;
-  padding: 0 8px;
-  border-left: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.tool-timeline-duration {
-  display: flex;
-  align-items: center;
   gap: 3px;
-  width: 54px;
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.055);
+  width: 56px;
+  height: 100%;
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
   cursor: text;
   outline: 2px solid transparent;
-  outline-offset: 1px;
+  outline-offset: 2px;
   transition:
     background 0.15s,
-    border-color 0.15s,
     outline-color 0.15s;
 }
 
 .tool-timeline-duration:hover {
   background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.14);
 }
 
 .tool-timeline-duration:focus-within {
   background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.24);
-  outline-color: rgba(255, 255, 255, 0.85);
+  outline-color: rgba(255, 255, 255, 0.95);
 }
 
 .tool-timeline-duration-input {
@@ -319,7 +241,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .tool-timeline-play,
-  .tool-timeline-loop,
+  .tool-timeline-track,
   .tool-timeline-duration {
     transition: none;
   }

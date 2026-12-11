@@ -17,12 +17,11 @@ import type { ScrubPhase } from './useMotion'
 
 export const PLAY_LABEL = 'Play'
 export const PAUSE_LABEL = 'Pause'
-export const LOOP_LABEL = 'Loop'
 const TIMELINE_NAME = 'Timeline'
 const TRACK_NAME = 'Time'
 const DURATION_NAME = 'Duration in seconds'
 /** Horizontal inset inside the track so 0 s and end markers and the playhead cap stay unclipped. */
-export const TRACK_INSET = 12
+export const TRACK_INSET = 14
 const DURATION_ARROW_STEP = 1
 const DURATION_SHIFT_STEP = 5
 
@@ -30,9 +29,7 @@ export interface TimelineProps {
   time: number
   duration?: number
   playing: boolean
-  loop?: boolean
   onToggle: () => void
-  onToggleLoop?: () => void
   onScrub: (seconds: number, phase: ScrubPhase) => void
   onSeek: (seconds: number) => void
   onDurationChange?: (seconds: number) => void
@@ -106,19 +103,17 @@ function DurationField({ value, onChange }: { value: number; onChange: (seconds:
 }
 
 /**
- * The motion timeline under the preview (owner, 2026-11-30, 2026-12-09 and 2026-12-10):
- * - Left: Play/Pause button and Loop icon toggle.
- * - Center: Time ruler with whole-second labels and sub-second ticks over a clean track lane with second grid
- *   hairlines and a vertical playhead needle for scrubbing.
+ * The motion timeline under the preview (owner, 2026-11-30, 2026-12-09, 2026-12-10 and 2026-12-11):
+ * - Left: Play/Pause button.
+ * - Center: Single refined horizontal ruler track with whole-second labels, sub-second ticks, and a vertical playhead
+ *   needle for scrubbing.
  * - Right: Inline numeric duration box (`5 s` by default, editable by typing + Enter or Arrow Up/Down).
  */
 export function Timeline({
   time,
   duration = TIMELINE_SECONDS,
   playing,
-  loop = false,
   onToggle,
-  onToggleLoop,
   onScrub,
   onSeek,
   onDurationChange,
@@ -227,34 +222,18 @@ export function Timeline({
 
   return (
     <div className="tool-timeline" role="group" aria-label={TIMELINE_NAME} onPointerEnter={onPrepare} onFocus={onPrepare}>
-      <div className="tool-timeline-controls">
-        <button type="button" className="tool-timeline-play" aria-label={playing ? PAUSE_LABEL : PLAY_LABEL} onClick={onToggle}>
-          {playing ? (
-            <svg viewBox="0 0 12 12" aria-hidden="true">
-              <rect x="2.4" y="1.6" width="2.6" height="8.8" rx="0.7" />
-              <rect x="7" y="1.6" width="2.6" height="8.8" rx="0.7" />
-            </svg>
-          ) : (
-            <svg viewBox="0 0 12 12" aria-hidden="true">
-              <path d="M3.3 1.9c0-.6.6-.9 1.1-.6l6.2 3.9c.5.3.5 1 0 1.3l-6.2 3.9c-.5.3-1.1 0-1.1-.6z" />
-            </svg>
-          )}
-        </button>
-        <button
-          type="button"
-          className="tool-timeline-loop"
-          aria-label={LOOP_LABEL}
-          aria-pressed={loop}
-          onClick={() => onToggleLoop?.()}
-        >
-          <svg viewBox="0 0 14 14" aria-hidden="true">
-            <path d="M9.8 2.2l1.9 1.9-1.9 1.9" />
-            <path d="M2.3 6.5V5.7a1.6 1.6 0 0 1 1.6-1.6h7.6" />
-            <path d="M4.2 11.8l-1.9-1.9 1.9-1.9" />
-            <path d="M11.7 7.5v.8a1.6 1.6 0 0 1-1.6 1.6H2.5" />
+      <button type="button" className="tool-timeline-play" aria-label={playing ? PAUSE_LABEL : PLAY_LABEL} onClick={onToggle}>
+        {playing ? (
+          <svg viewBox="0 0 12 12" aria-hidden="true">
+            <rect x="2.4" y="1.6" width="2.6" height="8.8" rx="0.7" />
+            <rect x="7" y="1.6" width="2.6" height="8.8" rx="0.7" />
           </svg>
-        </button>
-      </div>
+        ) : (
+          <svg viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M3.3 1.9c0-.6.6-.9 1.1-.6l6.2 3.9c.5.3.5 1 0 1.3l-6.2 3.9c-.5.3-1.1 0-1.1-.6z" />
+          </svg>
+        )}
+      </button>
 
       <div
         ref={trackRef}
@@ -274,6 +253,7 @@ export function Timeline({
         onKeyDown={handleTrackKeyDown}
       >
         <div className="tool-timeline-ruler" aria-hidden="true">
+          <span className="tool-timeline-rail" />
           {ticks.map((tick) => (
             <span
               key={tick.time}
@@ -285,16 +265,6 @@ export function Timeline({
           ))}
         </div>
 
-        <div className="tool-timeline-lane" aria-hidden="true">
-          <div className="tool-timeline-grid">
-            {ticks
-              .filter((tick) => tick.kind === 'major')
-              .map((tick) => (
-                <span key={tick.time} className="tool-timeline-grid-line" style={{ left: posAt(tick.share) }} />
-              ))}
-          </div>
-        </div>
-
         <div className="tool-timeline-playhead" style={{ left: posAt(share) }}>
           {scrubbing && <span className="tool-timeline-tip">{clampedTime.toFixed(1)}s</span>}
           <svg className="tool-timeline-playhead-cap" viewBox="0 0 10 10" aria-hidden="true">
@@ -304,9 +274,7 @@ export function Timeline({
         </div>
       </div>
 
-      <div className="tool-timeline-end">
-        <DurationField value={safeDuration} onChange={(seconds) => onDurationChange?.(seconds)} />
-      </div>
+      <DurationField value={safeDuration} onChange={(seconds) => onDurationChange?.(seconds)} />
     </div>
   )
 }

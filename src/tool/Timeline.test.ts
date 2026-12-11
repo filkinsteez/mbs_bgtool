@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { Scene } from '@/light'
 import { belowWidth, Preview } from './Preview'
-import { LOOP_LABEL, PAUSE_LABEL, PLAY_LABEL, Timeline, TRACK_INSET, type TimelineProps } from './Timeline'
+import { PAUSE_LABEL, PLAY_LABEL, Timeline, TRACK_INSET, type TimelineProps } from './Timeline'
 
 const noop = () => {}
 const timeline = (time: number, playing: boolean, extra: Partial<TimelineProps> = {}) =>
@@ -12,7 +12,6 @@ const timeline = (time: number, playing: boolean, extra: Partial<TimelineProps> 
       time,
       playing,
       onToggle: noop,
-      onToggleLoop: noop,
       onScrub: noop,
       onSeek: noop,
       onDurationChange: noop,
@@ -22,11 +21,11 @@ const timeline = (time: number, playing: boolean, extra: Partial<TimelineProps> 
   )
 
 describe('the timeline bar', () => {
-  it('renders Play, Loop toggle, ruler ticks, clean track lane, playhead needle, and inline duration box', () => {
+  it('renders Play, single ruler track with ticks and playhead needle, and inline duration box, with no loop or black lane', () => {
     const html = timeline(5, false)
     expect(html).toContain(`aria-label="${PLAY_LABEL}"`)
-    expect(html).toContain(`aria-label="${LOOP_LABEL}"`)
-    expect(html).toContain('aria-pressed="false"')
+    expect(html).not.toContain('tool-timeline-loop')
+    expect(html).not.toContain('aria-label="Loop"')
     expect(html).toContain('role="slider"')
     expect(html).toContain('aria-valuemin="0"')
     expect(html).toContain('aria-valuemax="5"')
@@ -34,26 +33,25 @@ describe('the timeline bar', () => {
     expect(html).toContain('aria-valuetext="5.0 s"')
     // Ruler markers for default 5 s duration.
     for (const label of ['0s', '1s', '2s', '3s', '4s', '5s']) expect(html).toContain(`>${label}<`)
-    // Clean lane with vertical second gridlines, vertical playhead needle, and inline duration field (no keyframes, clip bars, or filled slider bar).
-    expect(html).toContain('class="tool-timeline-lane"')
-    expect(html).toContain('class="tool-timeline-grid-line"')
+    // Single refined horizontal ruler track with vertical playhead needle and inline duration field.
+    expect(html).toContain('class="tool-timeline-rail"')
     expect(html).toContain('class="tool-timeline-playhead-stem"')
     expect(html).toContain('aria-label="Duration in seconds"')
     expect(html).toContain('value="5"')
+    expect(html).not.toContain('tool-timeline-lane')
+    expect(html).not.toContain('tool-timeline-grid')
     expect(html).not.toContain('tool-timeline-fill')
     expect(html).not.toContain('tool-timeline-keyframe')
     expect(html).not.toContain('tool-timeline-reveal')
     expect(html).not.toContain('tool-timeline-hold')
   })
 
-  it('has only icons in Play and Loop buttons, with the track after controls and duration box at the right', () => {
-    const html = timeline(2, false, { loop: true })
+  it('has only an icon in the Play button, followed by the track and duration box', () => {
+    const html = timeline(2, false)
     const play = html.match(/<button[^>]*class="tool-timeline-play"[^>]*>([\s\S]*?)<\/button>/)
     expect(play?.[1]).toMatch(/^<svg[^>]*aria-hidden="true"[^>]*>[\s\S]*<\/svg>$/)
-    const loop = html.match(/<button[^>]*class="tool-timeline-loop"[^>]*>([\s\S]*?)<\/button>/)
-    expect(loop?.[1]).toMatch(/^<svg[^>]*aria-hidden="true"[^>]*>[\s\S]*<\/svg>$/)
-    expect(html).toContain('aria-pressed="true"')
-    expect(html.indexOf('class="tool-timeline-track"')).toBeGreaterThan(html.indexOf('class="tool-timeline-loop"'))
+    expect(html.match(/<button\b/g)).toHaveLength(1)
+    expect(html.indexOf('class="tool-timeline-track"')).toBeGreaterThan(html.indexOf('class="tool-timeline-play"'))
     expect(html.indexOf('class="tool-timeline-duration"')).toBeGreaterThan(html.indexOf('class="tool-timeline-track"'))
   })
 

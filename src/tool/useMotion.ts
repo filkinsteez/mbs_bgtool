@@ -24,7 +24,6 @@ export interface TimelineControls {
   /** Total timeline length in seconds. */
   duration: number
   playing: boolean
-  loop: boolean
   /**
    * The light's line at the playhead while the timeline is in use (playing, scrubbing, or the playhead before the end);
    * null otherwise, when the preview draws the picture as drawn.
@@ -32,8 +31,6 @@ export interface TimelineControls {
   line: LightDrag | null
   /** Play, or pause while playing. */
   toggle: () => void
-  /** Turn loop playback on or off. */
-  toggleLoop: () => void
   /** Dragging the playhead: 'start' on the press, 'move', 'end' on the release. */
   scrub: (seconds: number, phase: ScrubPhase) => void
   /** Puts the playhead at `seconds` and stops it: the arrow keys. */
@@ -49,18 +46,16 @@ export interface TimelineControls {
 }
 
 /**
- * The timeline (owner, 2026-11-30, 2026-12-09 and 2026-12-10): its playhead moves the light's line along the path, the
- * dragged line or the mood's default line, with Export video's timing. A new `key` (`timelineKey`) puts the playhead
- * back at the end while preserving chosen duration and loop settings. `onUse` is called on every use, so the default
+ * The timeline (owner, 2026-11-30, 2026-12-09, 2026-12-10 and 2026-12-11): its playhead moves the light's line along
+ * the path, the dragged line or the mood's default line, with Export video's timing. A new `key` (`timelineKey`) puts
+ * the playhead back at the end while preserving the chosen duration. `onUse` is called on every use, so the default
  * line can stay as the line, as if it had been dragged.
  */
 export function useTimeline(picks: ScenePicks, path: LightDrag, key: string, onUse: () => void): TimelineControls {
   const [duration, setDurationState] = useState(TIMELINE_SECONDS)
-  const [loop, setLoop] = useState(false)
   const [playhead, setPlayhead] = useState<Playhead>({ time: TIMELINE_SECONDS, playing: false })
   const [clock] = useState(() => new TimelineClock({ onChange: setPlayhead }))
   const durationRef = useRef(duration)
-  const loopRef = useRef(loop)
   // The key the timeline was last used at, or null after a change: the playhead then shows the end from the first
   // render with the new key, and the clock stops before the next paint.
   const [usedKey, setUsedKey] = useState<string | null>(null)
@@ -143,7 +138,6 @@ export function useTimeline(picks: ScenePicks, path: LightDrag, key: string, onU
     time,
     duration,
     playing,
-    loop,
     line,
     toggle() {
       if (playing) {
@@ -152,12 +146,6 @@ export function useTimeline(picks: ScenePicks, path: LightDrag, key: string, onU
       }
       beginUse()
       clock.play()
-    },
-    toggleLoop() {
-      const next = !loopRef.current
-      loopRef.current = next
-      setLoop(next)
-      clock.setLoop(next)
     },
     scrub(seconds, phase) {
       if (phase === 'end') {
