@@ -537,6 +537,18 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
     `src/light/color/stageCarry.ts`), and `motionPace.ts` uses monotone
     cubic Hermite interpolation between pre-pass knots so speed changes
     smoothly instead of stepping.
+  - Timeline redesign (owner, 2026-12-09 and 2026-12-10: "make the
+    timeline look more like a timeline instead of slider", inline
+    duration box rather than a dropdown, and no keyframe handles so
+    changing duration rescales the timeline): a 44 px dark bar under
+    the image with Play/Pause and a Loop toggle on the left, a time
+    ruler with whole-second labels and sub-second ticks over a clean
+    lane with second gridlines and a vertical playhead needle in the
+    center, and an inline numeric duration box on the right (`5 s` by
+    default, `1`–`30 s`). Changing duration updates the ruler
+    timescale, playback, and Export video (`round(duration * 30)`
+    frames, keeping the 80% growth / 20% hold ratio: `4 s` + `1 s` at
+    `5 s`).
   - `scripts/light/motion-check.mjs` drives the timeline and Export video
     in Chrome and checks them; it needs `SHOW_MOTION` on.
 - Brief: `docs/light/BRIEF.md`. Roadmap: `docs/light/ROADMAP.md`.

@@ -332,36 +332,37 @@ describe('Export video', () => {
     expect(log.disposed).toBe(true)
   })
 
-  it('honors custom duration and revealEnd, exporting duration * 30 frames', async () => {
+  it('honors custom duration, exporting duration * 30 frames with proportional 80% growth and 20% hold', async () => {
     const lookKey = 'test-video|custom-duration'
     const start = startShare(LINE)
     const pace = keepPace(paceKey(lookKey, LINE, start), evenPace(start))
     const { deps, log } = fakeDeps()
-    const outcome = await exportVideo(request(lookKey, { duration: 3, revealEnd: 2.4 }), deps)
+    const outcome = await exportVideo(request(lookKey, { duration: 3 }), deps)
 
     expect(outcome.frames).toBe(90)
     const mp4 = readMp4(await log.saved[0].blob.arrayBuffer())
     expect(mp4.samples).toBe(90)
     expect(mp4.seconds).toBeCloseTo(3, 3)
-    // 2.4 s * 30 fps = 72 growth frames + 1 held frame drawn = 73 draws; remaining 17 frames reuse hold.
+    // 80% of 3 s = 2.4 s -> 72 growth frames + 1 held frame drawn = 73 draws; remaining 17 frames reuse hold.
     expect(log.draws).toHaveLength(73)
     expect(log.draws[71]).not.toBe(LINE)
     expect(log.draws[72]).toBe(LINE)
-    log.draws.forEach((line, k) => expect(line).toEqual(lineAtTime(LINE, pace, k / MOTION_FPS, 2.4)))
+    log.draws.forEach((line, k) => expect(line).toEqual(lineAtTime(LINE, pace, k / MOTION_FPS, 3)))
     expect(log.closed).toBe(log.frames.length)
   })
 
-  it('handles revealEnd equal to duration (zero hold) without extra frames', async () => {
-    const lookKey = 'test-video|zero-hold'
+  it('exports longer custom durations with matching frame counts', async () => {
+    const lookKey = 'test-video|eight-seconds'
     const start = startShare(LINE)
     keepPace(paceKey(lookKey, LINE, start), evenPace(start))
     const { deps, log } = fakeDeps()
-    const outcome = await exportVideo(request(lookKey, { duration: 2, revealEnd: 2 }), deps)
+    const outcome = await exportVideo(request(lookKey, { duration: 8 }), deps)
 
-    expect(outcome.frames).toBe(60)
+    expect(outcome.frames).toBe(240)
     const mp4 = readMp4(await log.saved[0].blob.arrayBuffer())
-    expect(mp4.samples).toBe(60)
-    expect(mp4.seconds).toBeCloseTo(2, 3)
-    expect(log.draws).toHaveLength(60)
+    expect(mp4.samples).toBe(240)
+    expect(mp4.seconds).toBeCloseTo(8, 3)
+    // 80% of 8 s = 6.4 s -> 192 growth frames + 1 held frame drawn = 193 draws.
+    expect(log.draws).toHaveLength(193)
   })
 })

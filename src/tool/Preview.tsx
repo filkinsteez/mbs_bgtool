@@ -7,7 +7,7 @@ import { PreviewLoop } from './previewLoop'
 const MAX_LONG_SIDE = 2560
 const STAGE_PADDING = 32
 /** What goes under the image (the timeline): its height, the space above it, and its least width where the stage has room. */
-const BELOW_HEIGHT = 48
+const BELOW_HEIGHT = 44
 const BELOW_GAP = 10
 const BELOW_MIN_WIDTH = 320
 const MAX_RENDERER_ATTEMPTS = 5

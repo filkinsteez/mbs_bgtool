@@ -4,17 +4,14 @@ import { shareAt, type Pace } from './motionPace'
 import { toQuery, type ToolState } from './state'
 
 /**
- * The timeline under the preview (owner, 2026-11-30 and 2026-12-09): defaults to Export video's 5 s clip (4 s of growth
- * along the path, then 1 s holding the full path), and supports changing total duration and the reveal end keyframe.
+ * The timeline under the preview (owner, 2026-11-30, 2026-12-09 and 2026-12-10): defaults to Export video's 5 s clip
+ * (4 s of growth along the path, then 1 s holding the full path). Changing duration updates the ruler timescale and
+ * scales the growth and hold proportionally (80% growth, 20% hold).
  */
 export const TIMELINE_SECONDS = MOTION_SECONDS + MOTION_HOLD_SECONDS
 /** Bounds for user-edited timeline duration, in seconds. */
 export const MIN_DURATION = 1
 export const MAX_DURATION = 30
-/** Shortest reveal segment allowed when dragging the end keyframe, in seconds. */
-export const MIN_REVEAL = 0.5
-/** Snap step for dragging or nudging the end keyframe, in seconds. */
-export const REVEAL_STEP = 0.1
 /** How far an arrow key moves the playhead, and with Shift or Page Up and Page Down. */
 export const TIME_STEP = 0.1
 export const TIME_BIG_STEP = 1
@@ -46,30 +43,21 @@ export function formatDuration(seconds: number): string {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)
 }
 
-/** Clamps the reveal end time to [min(MIN_REVEAL, duration), duration], snapped to REVEAL_STEP. */
-export function clampRevealEnd(seconds: number, duration: number = TIMELINE_SECONDS): number {
+/** Growth phase length for a clip of `duration` seconds: preserves the default 4 s growth + 1 s hold ratio (80% / 20%). */
+export function revealDuration(duration: number = TIMELINE_SECONDS): number {
   const safeDuration = duration > 0 ? duration : TIMELINE_SECONDS
-  const low = Math.min(MIN_REVEAL, safeDuration)
-  if (!Number.isFinite(seconds)) return Math.min(MOTION_SECONDS, safeDuration)
-  const snapped = Math.round(seconds / REVEAL_STEP) * REVEAL_STEP
-  return Math.min(safeDuration, Math.max(low, Math.round(snapped * 1000) / 1000))
+  return Math.round(safeDuration * (MOTION_SECONDS / TIMELINE_SECONDS) * 1000) / 1000
 }
 
-/** Scales `revealEnd` proportionally when total duration changes, preserving the reveal-to-duration ratio. */
-export function scaleRevealEnd(revealEnd: number, fromDuration: number, toDuration: number): number {
-  const safeFrom = fromDuration > 0 ? fromDuration : TIMELINE_SECONDS
-  const ratio = Math.min(1, Math.max(0, revealEnd / safeFrom))
-  return clampRevealEnd(roundTenth(ratio * toDuration), toDuration)
+/** The share of the path the light's line covers at `seconds`: the start share at 0, eased and paced, all of it from `revealDuration(duration)` on. */
+export function shareAtTime(pace: Pace, seconds: number, duration: number = TIMELINE_SECONDS): number {
+  const reveal = revealDuration(duration)
+  return seconds >= reveal - 1e-9 ? 1 : shareAt(pace, easedProgress(Math.max(0, seconds), reveal))
 }
 
-/** The share of the path the light's line covers at `seconds`: the start share at 0, eased and paced, all of it from `revealEnd` on. */
-export function shareAtTime(pace: Pace, seconds: number, revealEnd: number = MOTION_SECONDS): number {
-  return seconds >= revealEnd - 1e-9 ? 1 : shareAt(pace, easedProgress(Math.max(0, seconds), revealEnd))
-}
-
-/** The light's line at `seconds`: from the path's start, `shareAtTime` of the way along it, and the path itself from `revealEnd` on. */
-export function lineAtTime(path: LightDrag, pace: Pace, seconds: number, revealEnd: number = MOTION_SECONDS): LightDrag {
-  return lineAt(path, shareAtTime(pace, seconds, revealEnd))
+/** The light's line at `seconds`: from the path's start, `shareAtTime` of the way along it, and the path itself from `revealDuration(duration)` on. */
+export function lineAtTime(path: LightDrag, pace: Pace, seconds: number, duration: number = TIMELINE_SECONDS): LightDrag {
+  return lineAt(path, shareAtTime(pace, seconds, duration))
 }
 
 /** Seconds to one decimal, rounded down, so the time reads the end only at the end: "1.2 s". */

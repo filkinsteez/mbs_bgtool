@@ -1,14 +1,10 @@
 import '@/styles/timeline.css'
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { MOTION_SECONDS } from './motion'
 import {
   clampDuration,
-  clampRevealEnd,
   clampTime,
   formatDuration,
-  MIN_REVEAL,
   readDuration,
-  REVEAL_STEP,
   rulerTicks,
   secondsLabel,
   stepTime,
@@ -24,18 +20,15 @@ export const PAUSE_LABEL = 'Pause'
 export const LOOP_LABEL = 'Loop'
 const TIMELINE_NAME = 'Timeline'
 const TRACK_NAME = 'Time'
-const REVEAL_NAME = 'Reveal end'
 const DURATION_NAME = 'Duration in seconds'
-/** Horizontal inset inside the track so 0 s and end markers, diamonds, and the playhead cap stay unclipped. */
+/** Horizontal inset inside the track so 0 s and end markers and the playhead cap stay unclipped. */
 export const TRACK_INSET = 12
 const DURATION_ARROW_STEP = 1
 const DURATION_SHIFT_STEP = 5
-const REVEAL_BIG_STEP = 0.5
 
 export interface TimelineProps {
   time: number
   duration?: number
-  revealEnd?: number
   playing: boolean
   loop?: boolean
   onToggle: () => void
@@ -43,13 +36,11 @@ export interface TimelineProps {
   onScrub: (seconds: number, phase: ScrubPhase) => void
   onSeek: (seconds: number) => void
   onDurationChange?: (seconds: number) => void
-  onRevealEndChange?: (seconds: number) => void
   /** The pointer or the focus came to the timeline. */
   onPrepare: () => void
 }
 
 const posAt = (share: number) => `calc(${TRACK_INSET}px + (100% - ${2 * TRACK_INSET}px) * ${share})`
-const widthOf = (share: number) => `calc((100% - ${2 * TRACK_INSET}px) * ${share})`
 
 function DurationField({ value, onChange }: { value: number; onChange: (seconds: number) => void }) {
   // The text being typed until Enter or blur commits it; null displays the current duration.
@@ -115,16 +106,15 @@ function DurationField({ value, onChange }: { value: number; onChange: (seconds:
 }
 
 /**
- * The motion timeline under the preview (owner, 2026-11-30 and 2026-12-09):
+ * The motion timeline under the preview (owner, 2026-11-30, 2026-12-09 and 2026-12-10):
  * - Left: Play/Pause button and Loop icon toggle.
- * - Center: Time ruler with whole-second labels and sub-second ticks, animation clip lane showing the reveal bar,
- *   hold region, start keyframe diamond, draggable end keyframe diamond (`revealEnd`), and a vertical playhead needle.
+ * - Center: Time ruler with whole-second labels and sub-second ticks over a clean track lane with second grid
+ *   hairlines and a vertical playhead needle for scrubbing.
  * - Right: Inline numeric duration box (`5 s` by default, editable by typing + Enter or Arrow Up/Down).
  */
 export function Timeline({
   time,
   duration = TIMELINE_SECONDS,
-  revealEnd,
   playing,
   loop = false,
   onToggle,
@@ -132,24 +122,18 @@ export function Timeline({
   onScrub,
   onSeek,
   onDurationChange,
-  onRevealEndChange,
   onPrepare,
 }: TimelineProps) {
   const trackRef = useRef<HTMLDivElement>(null)
   const pressRef = useRef<number | null>(null)
-  const revealPressRef = useRef<number | null>(null)
   const pendingRef = useRef<number | null>(null)
   const frameRef = useRef(0)
   const [trackWidth, setTrackWidth] = useState(700)
   const [scrubbing, setScrubbing] = useState(false)
-  const [draggingReveal, setDraggingReveal] = useState(false)
 
   const safeDuration = clampDuration(duration)
-  const safeReveal = clampRevealEnd(revealEnd ?? Math.min(MOTION_SECONDS, safeDuration), safeDuration)
   const clampedTime = clampTime(time, safeDuration)
   const share = clampedTime / safeDuration
-  const revealShare = safeReveal / safeDuration
-  const holdShare = Math.max(0, 1 - revealShare)
   const ticks = rulerTicks(safeDuration, trackWidth)
 
   useEffect(() => () => cancelAnimationFrame(frameRef.current), [])
@@ -181,7 +165,7 @@ export function Timeline({
   }
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (pressRef.current !== null || revealPressRef.current !== null || !event.isPrimary || event.button !== 0) return
+    if (pressRef.current !== null || !event.isPrimary || event.button !== 0) return
     event.currentTarget.setPointerCapture(event.pointerId)
     pressRef.current = event.pointerId
     setScrubbing(true)
@@ -203,31 +187,6 @@ export function Timeline({
     pendingRef.current = null
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
     onScrub(seconds, 'end')
-  }
-
-  const handleRevealPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    event.stopPropagation()
-    if (revealPressRef.current !== null || pressRef.current !== null || !event.isPrimary || event.button !== 0) return
-    event.currentTarget.setPointerCapture(event.pointerId)
-    revealPressRef.current = event.pointerId
-    setDraggingReveal(true)
-    onPrepare()
-    onRevealEndChange?.(clampRevealEnd(timeAtClientX(event.clientX), safeDuration))
-  }
-
-  const handleRevealPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    event.stopPropagation()
-    if (event.pointerId !== revealPressRef.current) return
-    onRevealEndChange?.(clampRevealEnd(timeAtClientX(event.clientX), safeDuration))
-  }
-
-  const finishRevealPress = (event: PointerEvent<HTMLDivElement>, clientX: number | null) => {
-    event.stopPropagation()
-    if (event.pointerId !== revealPressRef.current) return
-    revealPressRef.current = null
-    setDraggingReveal(false)
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
-    if (clientX !== null) onRevealEndChange?.(clampRevealEnd(timeAtClientX(clientX), safeDuration))
   }
 
   const handleTrackKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -264,38 +223,6 @@ export function Timeline({
     }
     event.preventDefault()
     onSeek(next)
-  }
-
-  const handleRevealKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return
-    const step = event.shiftKey ? REVEAL_BIG_STEP : REVEAL_STEP
-    let next: number
-    switch (event.key) {
-      case 'ArrowRight':
-      case 'ArrowUp':
-        next = clampRevealEnd(safeReveal + step, safeDuration)
-        break
-      case 'ArrowLeft':
-      case 'ArrowDown':
-        next = clampRevealEnd(safeReveal - step, safeDuration)
-        break
-      case 'Home':
-        next = Math.min(MIN_REVEAL, safeDuration)
-        break
-      case 'End':
-        next = safeDuration
-        break
-      case ' ':
-        event.preventDefault()
-        event.stopPropagation()
-        onToggle()
-        return
-      default:
-        return
-    }
-    event.preventDefault()
-    event.stopPropagation()
-    onRevealEndChange?.(next)
   }
 
   return (
@@ -358,46 +285,13 @@ export function Timeline({
           ))}
         </div>
 
-        <div className="tool-timeline-lane">
-          <div className="tool-timeline-grid" aria-hidden="true">
+        <div className="tool-timeline-lane" aria-hidden="true">
+          <div className="tool-timeline-grid">
             {ticks
               .filter((tick) => tick.kind === 'major')
               .map((tick) => (
                 <span key={tick.time} className="tool-timeline-grid-line" style={{ left: posAt(tick.share) }} />
               ))}
-          </div>
-
-          <div
-            className="tool-timeline-reveal"
-            data-full={holdShare <= 1e-6 || undefined}
-            style={{ left: `${TRACK_INSET}px`, width: widthOf(revealShare) }}
-          />
-          {holdShare > 1e-6 && (
-            <div className="tool-timeline-hold" style={{ left: posAt(revealShare), width: widthOf(holdShare) }} />
-          )}
-
-          <span className="tool-timeline-keyframe-start" aria-hidden="true" style={{ left: `${TRACK_INSET}px` }} />
-
-          <div
-            className="tool-timeline-keyframe-handle"
-            role="slider"
-            tabIndex={0}
-            aria-label={REVEAL_NAME}
-            aria-valuemin={Math.min(MIN_REVEAL, safeDuration)}
-            aria-valuemax={safeDuration}
-            aria-valuenow={safeReveal}
-            aria-valuetext={secondsLabel(safeReveal, safeDuration)}
-            data-dragging={draggingReveal || undefined}
-            style={{ left: posAt(revealShare) }}
-            onPointerDown={handleRevealPointerDown}
-            onPointerMove={handleRevealPointerMove}
-            onPointerUp={(event) => finishRevealPress(event, event.clientX)}
-            onPointerCancel={(event) => finishRevealPress(event, null)}
-            onLostPointerCapture={(event) => finishRevealPress(event, null)}
-            onKeyDown={handleRevealKeyDown}
-          >
-            <span className="tool-timeline-keyframe-diamond" aria-hidden="true" />
-            {draggingReveal && <span className="tool-timeline-tip">{formatDuration(safeReveal)}s</span>}
           </div>
         </div>
 

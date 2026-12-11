@@ -16,14 +16,13 @@ const timeline = (time: number, playing: boolean, extra: Partial<TimelineProps> 
       onScrub: noop,
       onSeek: noop,
       onDurationChange: noop,
-      onRevealEndChange: noop,
       onPrepare: noop,
       ...extra,
     }),
   )
 
 describe('the timeline bar', () => {
-  it('renders Play, Loop toggle, ruler ticks, clip lane, keyframe diamonds, playhead needle, and duration box', () => {
+  it('renders Play, Loop toggle, ruler ticks, clean track lane, playhead needle, and inline duration box', () => {
     const html = timeline(5, false)
     expect(html).toContain(`aria-label="${PLAY_LABEL}"`)
     expect(html).toContain(`aria-label="${LOOP_LABEL}"`)
@@ -35,15 +34,16 @@ describe('the timeline bar', () => {
     expect(html).toContain('aria-valuetext="5.0 s"')
     // Ruler markers for default 5 s duration.
     for (const label of ['0s', '1s', '2s', '3s', '4s', '5s']) expect(html).toContain(`>${label}<`)
-    // Reveal bar, hold region, start & end keyframes, and inline duration input (no dropdown or passive readout).
-    expect(html).toContain('class="tool-timeline-reveal"')
-    expect(html).toContain('class="tool-timeline-hold"')
-    expect(html).toContain('class="tool-timeline-keyframe-start"')
-    expect(html).toContain('aria-label="Reveal end"')
-    expect(html).toContain('aria-valuenow="4"')
+    // Clean lane with vertical second gridlines, vertical playhead needle, and inline duration field (no keyframes, clip bars, or filled slider bar).
+    expect(html).toContain('class="tool-timeline-lane"')
+    expect(html).toContain('class="tool-timeline-grid-line"')
+    expect(html).toContain('class="tool-timeline-playhead-stem"')
     expect(html).toContain('aria-label="Duration in seconds"')
     expect(html).toContain('value="5"')
     expect(html).not.toContain('tool-timeline-fill')
+    expect(html).not.toContain('tool-timeline-keyframe')
+    expect(html).not.toContain('tool-timeline-reveal')
+    expect(html).not.toContain('tool-timeline-hold')
   })
 
   it('has only icons in Play and Loop buttons, with the track after controls and duration box at the right', () => {
@@ -72,18 +72,17 @@ describe('the timeline bar', () => {
     expect(timeline(5, false)).toContain(`class="tool-timeline-playhead" style="left:calc(${TRACK_INSET}px + (100% - ${span}px) * 1)"`)
   })
 
-  it('updates ruler labels, reveal bar, hold region, and duration field for custom durations and revealEnd', () => {
-    const html = timeline(4, false, { duration: 8, revealEnd: 6 })
+  it('updates ruler labels and duration field for custom durations', () => {
+    const html = timeline(4, false, { duration: 8 })
     expect(html).toContain('aria-valuemax="8"')
     expect(html).toContain('aria-valuenow="4"')
     expect(html).toContain('value="8"')
     for (const label of ['0s', '1s', '2s', '4s', '8s']) expect(html).toContain(`>${label}<`)
-    expect(html).toContain('aria-label="Reveal end"')
-    expect(html).toContain('aria-valuenow="6"')
-    // When revealEnd equals duration, there is no hold region.
-    const fullReveal = timeline(3, false, { duration: 3, revealEnd: 3 })
-    expect(fullReveal).not.toContain('class="tool-timeline-hold"')
-    expect(fullReveal).toContain('data-full="true"')
+
+    const short = timeline(1.5, false, { duration: 3 })
+    expect(short).toContain('aria-valuemax="3"')
+    expect(short).toContain('value="3"')
+    for (const label of ['0s', '1s', '2s', '3s']) expect(short).toContain(`>${label}<`)
   })
 })
 

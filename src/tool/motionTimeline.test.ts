@@ -4,16 +4,14 @@ import { defaultLine, easedProgress, lineAt, MOTION_FPS, MOTION_FRAMES, MOTION_S
 import { evenPace, paceFrom, paceLengths, shareAt, type Pace } from './motionPace'
 import {
   clampDuration,
-  clampRevealEnd,
   clampTime,
   formatDuration,
   lineAtTime,
   MAX_DURATION,
   MIN_DURATION,
-  MIN_REVEAL,
   readDuration,
+  revealDuration,
   rulerTicks,
-  scaleRevealEnd,
   secondsLabel,
   shareAtTime,
   stepTime,
@@ -165,7 +163,7 @@ describe('the path', () => {
   })
 })
 
-describe('variable duration, revealEnd, and ruler ticks', () => {
+describe('variable duration and ruler ticks', () => {
   it('parses, clamps, and formats duration values cleanly', () => {
     expect(clampDuration(0.2)).toBe(MIN_DURATION)
     expect(clampDuration(99)).toBe(MAX_DURATION)
@@ -185,25 +183,18 @@ describe('variable duration, revealEnd, and ruler ticks', () => {
     expect(formatDuration(2.5)).toBe('2.5')
   })
 
-  it('clamps and scales revealEnd proportionally across duration changes', () => {
-    expect(clampRevealEnd(0.1, 5)).toBe(MIN_REVEAL)
-    expect(clampRevealEnd(6, 5)).toBe(5)
-    expect(clampRevealEnd(2.34, 5)).toBe(2.3)
+  it('scales the reveal and hold proportionally (80% growth, 20% hold) for any duration', () => {
+    expect(revealDuration(5)).toBe(4)
+    expect(revealDuration(3)).toBe(2.4)
+    expect(revealDuration(8)).toBe(6.4)
+    expect(revealDuration(10)).toBe(8)
+    expect(revealDuration(2.5)).toBe(2)
 
-    expect(scaleRevealEnd(4, 5, 3)).toBe(2.4)
-    expect(scaleRevealEnd(2.4, 3, 5)).toBe(4)
-    expect(scaleRevealEnd(4, 5, 8)).toBe(6.4)
-    expect(scaleRevealEnd(4, 5, 10)).toBe(8)
-    expect(scaleRevealEnd(5, 5, 8)).toBe(8)
-    expect(scaleRevealEnd(0.5, 5, 2)).toBe(MIN_REVEAL)
-  })
-
-  it('applies custom revealEnd to shareAtTime and lineAtTime', () => {
-    expect(shareAtTime(PACE, 0, 2)).toBe(MOTION_START)
-    expect(shareAtTime(PACE, 1, 2)).toBe(shareAt(PACE, easedProgress(1, 2)))
-    expect(shareAtTime(PACE, 2, 2)).toBe(1)
-    expect(lineAtTime(PATH, PACE, 2, 2)).toBe(PATH)
-    expect(lineAtTime(PATH, PACE, 2.5, 2)).toBe(PATH)
+    expect(shareAtTime(PACE, 0, 3)).toBe(MOTION_START)
+    expect(shareAtTime(PACE, 1.2, 3)).toBe(shareAt(PACE, easedProgress(1.2, 2.4)))
+    expect(shareAtTime(PACE, 2.4, 3)).toBe(1)
+    expect(lineAtTime(PATH, PACE, 2.4, 3)).toBe(PATH)
+    expect(lineAtTime(PATH, PACE, 3, 3)).toBe(PATH)
   })
 
   it('generates crisp ruler ticks and adapts label spacing so labels never overlap', () => {
