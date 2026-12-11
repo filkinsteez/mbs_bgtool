@@ -58,12 +58,12 @@ export const SYMBOL_FIELD_HEIGHT = 198
 
 /**
  * Four Gaussian blur sigmas (in logo units) packed into RGBA of `uSymbolField`:
- * - R: 0.042 (soft edge)
- * - G: 0.068 (primary Slide 5 lush broad blur)
- * - B: 0.105 (wide atmospheric sweep)
- * - A: 0.160 (ultra-broad halo for smooth far-corner sweeps)
+ * - R: 0.024 (firm velvet edge)
+ * - G: 0.036 (exact Figma 469:7 / Slide 5 velvety Gaussian blur without post-steepening)
+ * - B: 0.054 (broad lush blur for multi-color Dark mode packs)
+ * - A: 0.085 (wide atmospheric halo)
  */
-export const SYMBOL_BLUR_SIGMAS = [0.042, 0.068, 0.105, 0.16] as const
+export const SYMBOL_BLUR_SIGMAS = [0.024, 0.036, 0.054, 0.085] as const
 
 const TAU = Math.PI * 2
 const SUPERSAMPLE = 4
@@ -201,7 +201,7 @@ export function getSymbolField(): SymbolFieldData {
     rgba,
     channels,
     texture: {
-      key: `meta-symbol-field-v2-${w}x${h}`,
+      key: `meta-symbol-field-v4-${w}x${h}`,
       width: w,
       height: h,
       data: rgba,
@@ -240,12 +240,12 @@ export function sampleSymbolField(lx: number, ly: number): [number, number, numb
   return out
 }
 
-/** Primary Light-mode blurred symbol scalar field at `(lx, ly)`: lush Slide 5 broad blur. */
+/** Primary Light-mode blurred symbol scalar field at `(lx, ly)`: exact single velvety Gaussian blur matching 469:7. */
 export function symbolLightValue(sample: readonly [number, number, number, number]): number {
-  return Math.min(1, Math.max(0, 0.65 * sample[1] + 0.35 * sample[2]))
+  return Math.min(1, Math.max(0, sample[1]))
 }
 
-/** Multi-scale Dark-mode blurred symbol scalar field at `(lx, ly)`: velvety broad sweep across the entire frame. */
+/** Dark-mode blurred symbol scalar field at `(lx, ly)`: crisp yet lush broad Gaussian sweep across all packs. */
 export function symbolDarkValue(sample: readonly [number, number, number, number]): number {
-  return Math.min(1, Math.max(0, 0.45 * sample[1] + 0.35 * sample[2] + 0.20 * sample[3]))
+  return Math.min(1, Math.max(0, 0.45 * sample[1] + 0.55 * sample[2]))
 }

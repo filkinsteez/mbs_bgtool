@@ -14,27 +14,30 @@ const MAX_STOPS = 5
 /**
  * Resolves the Light-mode Oklab target for an active pack color:
  * - Meta Blue stays radiant exact `#0064E0`.
- * - Dark accents (Near-black `#1C2B33`, Slate `#53606A`) follow their own pack ramps (`ramps.ts`, e.g. Primary's
- *   deep royal navy-blue ramp for `#1C2B33` instead of matte teal-charcoal!) lifted gently like Option 2 Light mode
- *   so Light mode stays luminous and airy with zero heavy charcoal corners, while still deepening smoothly when the
- *   user cranks a dark accent's slider up past 50%.
+ * - Primary Near-black (`#1C2B33`) follows Primary's deep royal cobalt-navy register (L ~ 0.305, h ~ 260°,
+ *   matching Figma 469:7's commanding deep blue core where white text reads crisply, with zero stray lavender
+ *   and zero dull matte charcoal!), deepening further toward slate-charcoal only if cranked past 55%.
+ * - Atmospheric dark accents (Slate, Near-black) soften cleanly along their ramps so Atmospheric Light stays airy.
  */
 function lightModeStopLab(pack: ColorPack, hex: string, share: number): [number, number, number] {
   const base = linearToOklab(hexToLinear(hex))
   if (hex.toUpperCase() === META_BLUE_HEX || base[0] >= 0.52) return base
+  if (pack.id === 'primary') {
+    const crank = Math.min(1, Math.max(0, (share - 0.5) / 0.4))
+    // Deep commanding royal cobalt-navy matching Meta Blue's deep ramp (h ~ 264°, L ~ 0.285 -> exact 469:7
+    // core depth so white text pops cleanly with zero stray lavender), shifting toward slate-navy if cranked high.
+    const L = 0.285 - 0.025 * crank
+    const C = 0.168 * (1 - 0.62 * crank)
+    const rad = (264 * Math.PI) / 180
+    return [L, C * Math.cos(rad), C * Math.sin(rad)]
+  }
   const ramp = rampFor(hex, pack.id)
   if (!ramp) return base
-  // At default / moderate shares (<= 40%), keep dark accents in their refined deep-blue / slate-blue Light-mode
-  // register (Primary Near-black -> deep royal navy L ~ 0.39, C ~ 0.125, h ~ 260° matching Slide 5's lush core!).
-  // As the user turns a dark slider up (50% -> 90%), deepen smoothly toward the hex's darker register.
   const crank = Math.min(1, Math.max(0, (share - 0.4) / 0.45))
-  const targetL =
-    pack.id === 'primary'
-      ? 0.40 - 0.08 * crank
-      : base[0] < 0.35
-        ? 0.44 - 0.09 * crank
-        : 0.58 - 0.07 * crank
-  return rampOklab(ramp, targetL)
+  // Atmospheric Light: keep Slate and Near-black cool steel-blue/deep-navy so dense cores feel luminous and cohesive.
+  const targetL = base[0] < 0.35 ? 0.34 - 0.07 * crank : 0.48 - 0.07 * crank
+  const shaded = rampOklab(ramp, targetL)
+  return [shaded[0], shaded[1] - 0.010 * (1 - crank), shaded[2] - 0.055 * (1 - crank)]
 }
 
 /** Deterministic seeded organic drift parameters per color boundary so neighbouring boundaries are never parallel. */
@@ -237,16 +240,15 @@ vec3 colorStage(vec2 uv, vec3 radiance) {
   vec3 lab;
   if (uSymLightMode > 0.5) {
     // Light mode (Primary on White, Atmospheric on Mist):
-    // Luminous airy White/Mist canvas sweeping broadly across the blurred 10:1 Meta symbol into radiant Meta Blue,
-    // deepening smoothly toward rich royal navy / soft slate-blue at the densest core (matching Slide 5, zero heavy
-    // matte charcoal corners).
-    float rawDepth = clamp((symLight - 0.14) / 0.86, 0.0, 1.0);
-    float cdfDepth = symSampleCdf(uSymLightCdf, symLight);
-    float inkU = mix(rawDepth, cdfDepth, 0.32);
-    float coreU = pow(inkU, 1.45);
-    vec3 inkLab = symEvalOrganicGradient(coreU, symLight, along, 0.55);
-    float alpha = symEase(clamp((symLight - 0.025) / 0.78, 0.0, 1.0));
-    lab = mix(uSymGroundLab, inkLab, alpha);
+    // True velvety Gaussian-blur optics directly from the sigma = 0.036 blurred 10:1 Meta symbol:
+    // pure crisp White/Mist negative space where symLight -> 0, buttery Gaussian feather through radiant
+    // Meta Blue (#0064E0), and deep commanding royal cobalt-navy core where symLight -> 1 (matching 469:7).
+    float alpha = clamp((symLight - 0.01) / 0.92, 0.0, 1.0);
+    // Pure linear-power Gaussian roll-off (no S-curve steepening) preserves Figma 469:7's exact velvety feather.
+    float feather = pow(alpha, 0.94);
+    float inkU = clamp(pow(symLight, 1.35), 0.0, 1.0);
+    vec3 inkLab = symEvalOrganicGradient(inkU, symLight, along, 0.22);
+    lab = mix(uSymGroundLab, inkLab, feather);
   } else {
     // Dark mode (Primary Dark, Bold, Elemental, Atmospheric Dark):
     // Broadly blurred 10:1 Meta symbol sweep with organic non-parallel boundaries and rich luminous tonal depth.

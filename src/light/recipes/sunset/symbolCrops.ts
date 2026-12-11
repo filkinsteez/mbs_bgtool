@@ -21,10 +21,10 @@ export interface SymbolCrop {
  * 4. Inner (Inner Sweep): lower inner curve of the right loop (Slide 5 #2, 9:16)
  */
 export const FIXED_SUNRISE_CROPS: readonly SymbolCrop[] = [
-  { name: 'Arch', center: [-0.43, -0.49], rotate: 0, flip: false },
-  { name: 'Cross', center: [-0.15, -0.20], rotate: 0, flip: false },
-  { name: 'Outer', center: [0.66, -0.35], rotate: 0, flip: false },
-  { name: 'Inner', center: [0.39, 0.15], rotate: 0, flip: false },
+  { name: 'Arch', center: [-0.41, -0.46], rotate: 0, flip: false },
+  { name: 'Cross', center: [-0.072, -0.21], rotate: 0, flip: false },
+  { name: 'Outer', center: [0.648, -0.32], rotate: 0, flip: false },
+  { name: 'Inner', center: [0.43, 0.22], rotate: 0, flip: false },
 ]
 
 /**
@@ -50,10 +50,10 @@ export const SHUFFLE_SUNRISE_CROPS: readonly SymbolCrop[] = [
   { name: 'Left Outer Turn', center: [-0.72, 0.15], rotate: 8, flip: false },
   { name: 'Lower Left Arch', center: [-0.46, 0.47], rotate: -6, flip: false },
   { name: 'Lower Right Arch', center: [0.48, 0.47], rotate: 6, flip: false },
-  { name: 'Mirrored Arch', center: [-0.43, -0.49], rotate: 12, flip: true },
-  { name: 'Mirrored Cross', center: [-0.15, -0.20], rotate: -14, flip: true },
-  { name: 'Mirrored Outer', center: [0.66, -0.35], rotate: 16, flip: true },
-  { name: 'Mirrored Inner', center: [0.39, 0.15], rotate: -12, flip: true },
+  { name: 'Mirrored Arch', center: [-0.41, -0.46], rotate: 12, flip: true },
+  { name: 'Mirrored Cross', center: [-0.072, -0.21], rotate: -14, flip: true },
+  { name: 'Mirrored Outer', center: [0.648, -0.32], rotate: 16, flip: true },
+  { name: 'Mirrored Inner', center: [0.43, 0.22], rotate: -12, flip: true },
   { name: 'Crossing Right Inner', center: [0.16, -0.15], rotate: 20, flip: false },
   { name: 'Right Top Sweep', center: [0.51, -0.43], rotate: -14, flip: false },
   { name: 'Left Mid Curve', center: [-0.68, -0.04], rotate: 14, flip: false },

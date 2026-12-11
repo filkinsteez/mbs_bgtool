@@ -295,10 +295,12 @@ vec3 radiance(vec2 uv, vec2 p) {
     (logo.y - (${SYMBOL_DOMAIN.yMin.toFixed(4)})) / ${SYMBOL_DOMAIN.height.toFixed(4)}
   );
 
-  // Cubic B-spline lookup of the 4-scale Gaussian-blurred official Meta symbol.
+  // Cubic B-spline lookup of the Gaussian-blurred official Meta symbol:
+  // symLight uses the single true velvety sigma = 0.026 blur matching Figma 469:7 (solid core, crisp open space).
+  // symDark blends sigma = 0.026 and 0.044 for rich multi-color Dark mode sweeps without over-smearing.
   vec4 b = clamp(sampleSmooth4(uSymbolField, clamp(fieldUv, 0.0, 1.0)), 0.0, 1.0);
-  float symLight = clamp(0.65 * b.g + 0.35 * b.b, 0.0, 1.0);
-  float symDark = clamp(0.45 * b.g + 0.35 * b.b + 0.20 * b.a, 0.0, 1.0);
+  float symLight = clamp(b.g, 0.0, 1.0);
+  float symDark = clamp(0.45 * b.g + 0.55 * b.b, 0.0, 1.0);
 
   // Smooth normalized coordinate along the sweeping Meta symbol curve (perpendicular to outward sweep),
   // encoded into [0, 1] so subsampledMain's max(c, 0.0) keeps it intact for organic non-parallel boundaries.
