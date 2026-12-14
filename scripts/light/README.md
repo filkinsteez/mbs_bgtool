@@ -10,7 +10,15 @@ References come from `public/references/awe/manifest.json` when it exists (only 
 
 ## Commands
 
-The same scripts run as `npm run light:check`, `npm run light:audit -- --all`, `npm run light:fit -- --ref <id>` and `npm run light:profile -- --recipe <id>` (arguments after `--`).
+The same scripts run as `npm run light:check`, `npm run light:audit -- --all`, `npm run light:fit -- --ref <id>`, `npm run light:profile -- --recipe <id>`, and `npm run eval:hex` (arguments after `--`).
+
+```sh
+node scripts/light/hex-eval.mjs [--mood sunrise,contour,rush] [--pack primary,atmospheric,elemental,bold]
+  [--mode dark|light|both] [--seeds 1,2,3,4] [--format 16:9] [--mix default|meta-blue:50,near-black:50]
+  [--threshold 0.045] [--size 360] [--out dir] [--json [file]] [--no-sheet] [--no-fail]
+```
+
+Renders real tool scenes through `toolScene` (color stage on, filters off) across Sunrise (`Arch`, `Cross`, `Outer`, `Inner`, seeds 1–4), Contour (seeds 1, 8, 12, 27), and Rush (seeds 1, 2) for all four packs in Dark mode plus Primary and Atmospheric in Light mode (60 frames by default). For each active pack color (excluding 0% colors such as White/Ice in Light mode), measures the nearest rendered pixel (`nearestHex`, `minDeltaE`, sRGB max channel delta), the 0.1% nearest lit pixels (`p01Hex`, `p01DeltaE`, min 10 px so one noisy pixel cannot pass), and the percentage of frame pixels within Oklab ΔE 0.04 and 0.08. Writes `summary.md`, `report.json`, and a swatch-proof contact sheet (`sheet.jpg`) to `artifacts/hex-eval/` (or `--out`); exits 0 when every active swatch passes `p0.1% ΔE <= threshold`, or 1 when any swatch misses (unless `--no-fail`).
 
 The checks that render a look in a pack draw it as the app does, which since 962e496 is the color stage at the default mix: the design is drawn in the stage's design pack and given the picked pack's colors. That holds for `exact-colors`, `color-shares`, `palette-check` (with `--dev` too), `color-edges`, `control-sweep` (the line sweep and `--tool-check`), `drag-colors` and `same-design`. `--mix blue-off` or `--mix Cyan:0.6` picks another mix, and `--stage off` draws the look in the picked pack without the stage, for comparisons (`lib/stage-args.mjs`). The page checks (`palette-check --dev`, `control-sweep --tool-check`) refuse `--stage off`, since the page always has the stage. `--mix set` judges a change under the owner's color control (SHARED, Wed 8:31 AM): the default mix, `blue-off`, `even` (every color the same share) and `half` (Yellow at 50% in Bold, Lime in Elemental, Ice in Atmospheric). `exact-colors`, `color-shares`, `palette-check`, `color-edges`, `drag-colors` and `control-sweep` then run once per mix with the stage on, each into `<out>/<mix>/`, and write `<out>/summary.md` with each mix's header and first tables; `same-design` draws all four mixes in one run and compares each pack's other mixes against its default (`lib/stage-args.mjs`, `MIX_SET`). Each summary header names the stage and the mix, so a before-and-after that mixes the two is easy to spot. The engine checks (`check`, `audit`, `fit`, `profile`, `tone-study`, `dim-study`, `toe-evidence`, `grain-measure`) render recipe scenes for the engine itself and are unchanged; `drag-check` and `look-switch` drive the page.
 
