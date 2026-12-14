@@ -4,8 +4,8 @@ import { washesBothSides } from '@/light/recipes/contour/mergedCompose'
 import { mergedLayout } from '@/light/recipes/sunset/merged'
 import { buildScene, clampDrag, FIXED_CONTROLS, lightPlace, MIN_DRAG_LENGTH, POINT_REACH, type LightDrag, type LightPoint } from './controls'
 
-/** Whether the tool shows motion: the timeline under the image, the path it draws and Export video. */
-export const SHOW_MOTION = true
+/** Whether the tool shows motion: the timeline under the image, the path it draws and Export video. Off since 2026-12-14. */
+export const SHOW_MOTION = false
 
 /**
  * The timeline and Export video (owner, 2026-11-25 and 2026-11-30): the light's line grows along the path, the dragged

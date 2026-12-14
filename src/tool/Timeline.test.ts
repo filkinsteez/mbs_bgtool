@@ -2,8 +2,11 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { Scene } from '@/light'
+import { SHOW_MOTION } from './motion'
+import { VIDEO_LABEL } from './MotionControls'
 import { belowWidth, Preview } from './Preview'
 import { PAUSE_LABEL, PLAY_LABEL, Timeline, TRACK_INSET, type TimelineProps } from './Timeline'
+import { ExportActions, Tool } from './Tool'
 
 const noop = () => {}
 const timeline = (time: number, playing: boolean, extra: Partial<TimelineProps> = {}) =>
@@ -145,5 +148,50 @@ describe('the path on the preview', () => {
     expect(belowWidth(723)).toBe(659)
     expect(belowWidth(360)).toBe(320)
     expect(belowWidth(300)).toBe(300)
+  })
+})
+
+describe('motion visibility (SHOW_MOTION)', () => {
+  it('keeps motion hidden by default (SHOW_MOTION = false)', () => {
+    expect(SHOW_MOTION).toBe(false)
+  })
+
+  it('omits the timeline bar and motion path from Tool and puts the Share toast between Preview and History', () => {
+    for (const searchParams of [{}, { mood: 'contour', pack: 'bold', seed: '8' }]) {
+      const html = renderToStaticMarkup(createElement(Tool, { searchParams }))
+      expect(html).not.toContain('tool-timeline')
+      expect(html).not.toContain('tool-below')
+      expect(html).not.toContain('tool-path-end')
+      expect(html).not.toContain(VIDEO_LABEL)
+      expect(html).toMatch(/class="tool-stage"[\s\S]*class="tool-toast"[\s\S]*class="tool-history"/)
+    }
+  })
+
+  it('omits Export video from Step 4 when SHOW_MOTION is false and includes it when true', () => {
+    const hidden = renderToStaticMarkup(
+      createElement(ExportActions, {
+        showMotion: SHOW_MOTION,
+        videoStatus: 'idle',
+        videoProgress: 0,
+        onExportVideo: noop,
+        onCancelVideo: noop,
+        onShare: noop,
+      }),
+    )
+    expect(hidden).not.toContain(VIDEO_LABEL)
+    expect(hidden).toContain('>Share<')
+
+    const shown = renderToStaticMarkup(
+      createElement(ExportActions, {
+        showMotion: true,
+        videoStatus: 'idle',
+        videoProgress: 0,
+        onExportVideo: noop,
+        onCancelVideo: noop,
+        onShare: noop,
+      }),
+    )
+    expect(shown).toContain(VIDEO_LABEL)
+    expect(shown).toContain('>Share<')
   })
 })

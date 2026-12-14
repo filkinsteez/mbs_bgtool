@@ -60,7 +60,7 @@ import {
 import { Timeline } from './Timeline'
 import { toolScene, type ScenePicks } from './toolScene'
 import { ToolPanel } from './ToolPanel'
-import { useTimeline, useVideoExport } from './useMotion'
+import { useTimeline, useVideoExport, type VideoStatus } from './useMotion'
 import { usePictureMix } from './usePictureMix'
 
 const EXPORT_LABEL = 'Export'
@@ -116,6 +116,32 @@ const inControl = (target: EventTarget | null) => target instanceof Element && t
 
 /** The panel's info icons: their tip opens on focus, so focusing one counts as using it. */
 const PANEL_INFO = '.tool-info'
+
+/** Step 4 rows after Export: Export video while motion shows, and Share. */
+export function ExportActions({
+  showMotion,
+  videoStatus,
+  videoProgress,
+  onExportVideo,
+  onCancelVideo,
+  onShare,
+}: {
+  showMotion: boolean
+  videoStatus: VideoStatus
+  videoProgress: number
+  onExportVideo: () => void
+  onCancelVideo: () => void
+  onShare: () => void
+}) {
+  return (
+    <>
+      {showMotion && <VideoExportRow status={videoStatus} progress={videoProgress} onExport={onExportVideo} onCancel={onCancelVideo} />}
+      <button type="button" className="dialkit-button" onClick={onShare}>
+        Share
+      </button>
+    </>
+  )
+}
 
 export function Tool({ searchParams }: { searchParams: SearchParams }) {
   const [start] = useState(() => parseQuery(searchParams))
@@ -186,7 +212,7 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
   const timeline = useTimeline(picks, path, timelineKey(state, path), () => {
     if (canDrag && !dragRef.current) placeDrag(path)
   })
-  const previewScene = useMemo(() => (timeline.line && timeline.line !== activeDrag ? toolScene(picks, timeline.line, path) : scene), [timeline.line, activeDrag, picks, path, scene])
+  const previewScene = useMemo(() => (SHOW_MOTION && timeline.line && timeline.line !== activeDrag ? toolScene(picks, timeline.line, path) : scene), [timeline.line, activeDrag, picks, path, scene])
   const video = useVideoExport()
 
   const labels = useMemo(() => panelLabels(chosenFilter), [chosenFilter])
@@ -374,12 +400,6 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
 
   useEffect(() => () => clearTimeout(toastTimerRef.current), [])
 
-  const shareButton = (
-    <button type="button" className="dialkit-button" onClick={() => void share()}>
-      Share
-    </button>
-  )
-
   const shuffleButton = (
     <button type="button" className="dialkit-button" onClick={shuffle}>
       Shuffle
@@ -390,8 +410,6 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
     timeline.pause()
     video.start(picks, activeDrag, customMix(state), exportRequest(format === 'custom' ? frame : format), timeline.duration)
   }
-
-  const videoRow = <VideoExportRow status={video.status} progress={video.progress} onExport={startVideo} onCancel={video.cancel} />
 
   /** Using the timeline hides the drag hint, as using a control in the panel does. */
   const timelineBar = (
@@ -445,8 +463,8 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
             history.onSettle(settledScene, thumb)
             if (SHOW_MOTION) timeline.settled()
           }}
-          path={canDrag && timeline.line ? path : null}
-          pathEnd={canDrag ? (timeline.line?.to ?? null) : null}
+          path={SHOW_MOTION && canDrag && timeline.line ? path : null}
+          pathEnd={SHOW_MOTION && canDrag ? (timeline.line?.to ?? null) : null}
           below={
             SHOW_MOTION ? (
               <>
@@ -537,10 +555,14 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
             {
               paths: EXPORT_PATHS,
               node: (
-                <>
-                  {SHOW_MOTION && videoRow}
-                  {shareButton}
-                </>
+                <ExportActions
+                  showMotion={SHOW_MOTION}
+                  videoStatus={video.status}
+                  videoProgress={video.progress}
+                  onExportVideo={startVideo}
+                  onCancelVideo={video.cancel}
+                  onShare={() => void share()}
+                />
               ),
               card: 'export',
             },
