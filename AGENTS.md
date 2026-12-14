@@ -358,9 +358,12 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
   only with Pixel, turns the three sizes on and off (owner, 2026-11-17
   11:43 AM: "also can we add in a button/toggle for asymmetrical pixel?",
   and 11:45 AM: "toggle on shows what we have currently, toggle off its
-  just 1:1 square"). On, the default, draws the three sizes as before. Off
-  makes every block one square cell of Density's size, on an even grid with
-  lines on every cell edge, and the colors and lines follow the same rules.
+  just 1:1 square").   On, the default, draws the three sizes as before. Off
+  makes every block one square cell of Density's size, on an even grid,
+  and its colors follow the same rules. On 2026-12-14 the owner removed
+  the grid lines between pixel blocks ("get rid of the pixel lines / like
+  the grid lines / but keep the pixzel"), so blocks meet edge-to-edge with
+  no dividing lines in either Asymmetrical on or off.
   The link has `asymmetrical=off` only while it is off, so old links and
   history rows open with it on. Grain's slider still reads "Strength". Mood and the options
   under it are picked from small pictures and Filter from icons, each with its name, not dropdowns
