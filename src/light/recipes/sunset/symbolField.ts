@@ -58,12 +58,12 @@ export const SYMBOL_FIELD_HEIGHT = 198
 
 /**
  * Four Gaussian blur sigmas (in logo units) packed into RGBA of `uSymbolField`:
- * - R: 0.024 (firm velvet edge)
- * - G: 0.036 (exact Figma 469:7 / Slide 5 velvety Gaussian blur without post-steepening)
- * - B: 0.054 (broad lush blur for multi-color Dark mode packs)
- * - A: 0.085 (wide atmospheric halo)
+ * - R: 0.024 (tighter edge)
+ * - G: 0.040 (matches Figma 469:6 and 469:7 blur at the short-side 10:1 scale)
+ * - B: 0.056 (wider blur for Dark mode packs)
+ * - A: 0.085 (widest halo)
  */
-export const SYMBOL_BLUR_SIGMAS = [0.024, 0.036, 0.054, 0.085] as const
+export const SYMBOL_BLUR_SIGMAS = [0.024, 0.04, 0.056, 0.085] as const
 
 const TAU = Math.PI * 2
 const SUPERSAMPLE = 4
@@ -201,7 +201,7 @@ export function getSymbolField(): SymbolFieldData {
     rgba,
     channels,
     texture: {
-      key: `meta-symbol-field-v4-${w}x${h}`,
+      key: `meta-symbol-field-v5-${w}x${h}`,
       width: w,
       height: h,
       data: rgba,

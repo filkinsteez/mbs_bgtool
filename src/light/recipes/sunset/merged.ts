@@ -296,8 +296,8 @@ vec3 radiance(vec2 uv, vec2 p) {
   );
 
   // Cubic B-spline lookup of the Gaussian-blurred official Meta symbol:
-  // symLight uses the single true velvety sigma = 0.026 blur matching Figma 469:7 (solid core, crisp open space).
-  // symDark blends sigma = 0.026 and 0.044 for rich multi-color Dark mode sweeps without over-smearing.
+  // symLight uses sigma = 0.040 to match Figma 469:6 and 469:7 at short-side 10:1 scale.
+  // symDark blends sigma = 0.040 and 0.056 for Dark mode packs.
   vec4 b = clamp(sampleSmooth4(uSymbolField, clamp(fieldUv, 0.0, 1.0)), 0.0, 1.0);
   float symLight = clamp(b.g, 0.0, 1.0);
   float symDark = clamp(0.45 * b.g + 0.55 * b.b, 0.0, 1.0);

@@ -13,18 +13,18 @@ export interface SymbolCrop {
 }
 
 /**
- * The 4 fixed Sunrise crop positions from Figma Slides 4 & 5 (`469:6` and `469:7`),
- * matched directly to seeds 1..4 so Sunrise's 4 Position tiles show them cleanly in a single row:
- * 1. Arch (Top Arch): upper-left crest of the left loop (Slide 5 #1, 16:9)
- * 2. Cross (Crossover): left edge of the center crossing meeting the left inner hole (Slide 5 #3, 1:1)
- * 3. Outer (Outer Curve): upper-right outer flank of the right loop (Slide 5 #4, 16:9)
- * 4. Inner (Inner Sweep): lower inner curve of the right loop (Slide 5 #2, 9:16)
+ * The 4 fixed Sunrise crop positions measured directly from Figma Slide 4 (`469:6`) and verified against
+ * Slide 5 (`469:7`), matched directly to seeds 1..4 so Sunrise's 4 Position tiles show them in a single row:
+ * 1. Arch  (Box 1, Top-Left 3:2  -> Slide 5 Card 1): upper-left crest of the left loop
+ * 2. Cross (Box 2, Mid-Left 1:1  -> Slide 5 Card 3): upper-left edge of the center crossing meeting the left hole
+ * 3. Outer (Box 3, Top-Right 3:2 -> Slide 5 Card 4): upper-right outer flank of the right loop
+ * 4. Inner (Box 4, Bot-Right 2:3 -> Slide 5 Card 2): lower inner curve of the right loop
  */
 export const FIXED_SUNRISE_CROPS: readonly SymbolCrop[] = [
-  { name: 'Arch', center: [-0.41, -0.46], rotate: 0, flip: false },
-  { name: 'Cross', center: [-0.072, -0.21], rotate: 0, flip: false },
-  { name: 'Outer', center: [0.648, -0.32], rotate: 0, flip: false },
-  { name: 'Inner', center: [-0.45, -0.22], rotate: 0, flip: false },
+  { name: 'Arch', center: [-0.419, -0.47], rotate: 0, flip: false },
+  { name: 'Cross', center: [-0.074, -0.175], rotate: 0, flip: false },
+  { name: 'Outer', center: [0.672, -0.371], rotate: 0, flip: false },
+  { name: 'Inner', center: [0.444, 0.192], rotate: 0, flip: false },
 ]
 
 /**
@@ -50,10 +50,10 @@ export const SHUFFLE_SUNRISE_CROPS: readonly SymbolCrop[] = [
   { name: 'Left Outer Turn', center: [-0.72, 0.15], rotate: 8, flip: false },
   { name: 'Lower Left Arch', center: [-0.46, 0.47], rotate: -6, flip: false },
   { name: 'Lower Right Arch', center: [0.48, 0.47], rotate: 6, flip: false },
-  { name: 'Mirrored Arch', center: [-0.41, -0.46], rotate: 12, flip: true },
-  { name: 'Mirrored Cross', center: [-0.072, -0.21], rotate: -14, flip: true },
-  { name: 'Mirrored Outer', center: [0.648, -0.32], rotate: 16, flip: true },
-  { name: 'Mirrored Inner', center: [-0.45, -0.22], rotate: -12, flip: true },
+  { name: 'Mirrored Arch', center: [-0.419, -0.47], rotate: 12, flip: true },
+  { name: 'Mirrored Cross', center: [-0.074, -0.175], rotate: -14, flip: true },
+  { name: 'Mirrored Outer', center: [0.672, -0.371], rotate: 16, flip: true },
+  { name: 'Mirrored Inner', center: [0.444, 0.192], rotate: -12, flip: true },
   { name: 'Crossing Right Inner', center: [0.16, -0.15], rotate: 20, flip: false },
   { name: 'Right Top Sweep', center: [0.51, -0.43], rotate: -14, flip: false },
   { name: 'Left Mid Curve', center: [-0.68, -0.04], rotate: 14, flip: false },
@@ -73,18 +73,20 @@ function seededRand(seed: number): () => number {
 
 /**
  * Exact 10:1 Meta symbol crop extent `(cropW, cropH)` in logo units for an asset of aspect `width / height`.
- * By the 10:1 Meta Symbol : Asset Width rule (Slide 3, `469:5`), the composition width is `1 / 10` of the
- * Meta symbol width (`META_LOGO_WIDTH / 10 = 0.15048`). For extreme narrow custom aspects (< 0.4), gently
- * caps `cropH <= 0.38` so the whole symbol never fits inside a tall strip.
+ * In Figma Slide 4 (`469:6`), all four 3:2, 1:1, and 2:3 crop frames share the exact same short side equal to
+ * `1 / 10` of the Meta symbol width (`META_LOGO_WIDTH / 10 = 0.15048`, measured 47 px inside a 471 px symbol).
+ * For extreme wide or tall strips (> 2.52:1), gently caps the long side at `0.38` so the whole symbol never fits.
  */
 export function cropExtent(aspect: number): readonly [number, number] {
   const safeAspect = Math.max(0.25, Math.min(4, Number.isFinite(aspect) && aspect > 0 ? aspect : 16 / 9))
-  let cropW = META_LOGO_WIDTH / 10
-  let cropH = cropW / safeAspect
-  if (cropH > 0.38) {
-    const scale = 0.38 / cropH
+  const shortSide = META_LOGO_WIDTH / 10
+  let cropW = safeAspect >= 1 ? shortSide * safeAspect : shortSide
+  let cropH = safeAspect >= 1 ? shortSide : shortSide / safeAspect
+  const longest = Math.max(cropW, cropH)
+  if (longest > 0.38) {
+    const scale = 0.38 / longest
     cropW *= scale
-    cropH = 0.38
+    cropH *= scale
   }
   return [cropW, cropH]
 }
