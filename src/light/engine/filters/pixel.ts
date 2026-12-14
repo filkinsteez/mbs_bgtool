@@ -5,8 +5,8 @@ import { frameAspect } from '../frame'
 import type { FilterFrame, OutputFilter } from './types'
 
 /**
- * The Pixel filter: the frame quantized to square blocks of a few sizes on one grid, with thin light lines between
- * them, like the deck's Pixel picture (44:280). It is fully on at every slider value.
+ * The Pixel filter: the frame quantized to square blocks of a few sizes on one grid, sitting flush edge-to-edge with
+ * no dividing lines (owner removed the grid lines on 2026-12-14). It is fully on at every slider value.
  *
  * - The slider (Density in the tool) sets the size: 8 cells on the short side at 0 (the biggest) and 144 at 1 (the
  *   smallest), the count rising by the same ratio per step (16 at 0.25, 34 at 0.5, 70 at 0.75). Cells are whole across
@@ -20,22 +20,15 @@ import type { FilterFrame, OutputFilter } from './types'
  *   is one block where it spans less than PIXEL_MERGE[0]; otherwise each base cell is its own block (pixelLayout). So blocks are big where the design is flat
  *   and small where the light or the bands change, and few big blocks straddle two colors. Each group's limit is
  *   scaled by a seeded factor, so the layout follows the seed and a row of groups never splits or merges at once. A
- *   group splits gradually around its limit (PIXEL_SPLIT_SOFT): its parts' colors and inner lines fade in, so a small
- *   drag never switches a block between whole and split. Only lightness counts, so a pack or a color slider, which
- *   change only colors, leaves the layout as it is.
+ *   group splits gradually around its limit (PIXEL_SPLIT_SOFT): its parts' colors fade in, so a small drag never
+ *   switches a block between whole and split. Only lightness counts, so a pack or a color slider, which change only
+ *   colors, leaves the layout as it is.
  * - Asymmetrical off (owner, 2026-11-17 11:43 AM: "also can we add in a button/toggle for asymmetrical pixel?", and
  *   11:45 AM: "toggle on shows what we have currently, toggle off its just 1:1 square"). With output.pixelEven at 1
  *   every block is one cell, a 2 x 2 group of base cells, on a grid of whole cells across and down (pixelGrid), so
- *   the lines lie on every cell edge and Density sets the same cell size either way. The colors, the lines and the
+ *   Density sets the same cell size either way and blocks sit flush edge-to-edge without lines. The colors and the
  *   frame source work as described here. At 0, the default, the blocks come in three sizes as above.
- * - Each block shows one color, flat; the color changes to the next block's under the line between them.
- * - The lines are PIXEL_LINE_SHARE of a cell wide, as in the deck's picture, up to PIXEL_LINE_MAX of the frame's short
- *   side, so big cells keep thin lines (crisp at every size, so a preview shows the grid an export shows), and they lie
- *   on block edges only. They are lighter than their block by PIXEL_LINE_CONTRAST of its light; the inside is darker
- *   by the same amount of light, so every block keeps its color. A channel near 1 has little room to brighten,
- *   so its share of the pattern shrinks with its room, and white has no lines. Dark blocks get faint lines, so a dark
- *   room keeps its dark. The deck's lines are about white at 60 % opacity; these are lighter than the block by less,
- *   since the brief asks for low contrast ("so it reads as light, not pattern").
+ * - Each block shows one color, flat, meeting neighbouring blocks directly at the cell boundary with no grid lines.
  * - Big blocks keep their colors (owner, 2026-11-12 7:22 AM: "for the larger pixel blocks can we increase vibrancy?
  *   feels like it's pretty washed out, would be nice if it was more representative of the palette than a
  *   faded/blurry feeling color"). A block's plain mean mixes the light of every hue in it, so a block across the warm
@@ -50,8 +43,8 @@ import type { FilterFrame, OutputFilter } from './types'
  *   from its size: all of it for the biggest blocks, none from VIVID_CELLS[1] blocks on the short side, so small
  *   blocks change little. Every step is smooth in the texels' colors, so a slider step or a small drag never flips a
  *   block's color.
- * - A reduce pass after the frame source works out each base cell's block, its size and color, once per frame (one
- *   texel a base cell); the output pass reads it.
+ * - A reduce pass after the frame source works out each base cell's block color once per frame (one texel a base cell);
+ *   the output pass reads it.
  */
 
 /** Cells on the short side at density 0 (the biggest cells) and at 1 (the smallest); between them the count rises by the same ratio per step. */
@@ -71,8 +64,8 @@ const PIXEL_MERGE_BASE = 68
 const PIXEL_MERGE_JITTER = [0.7, 1.3] as const
 /**
  * A group splits gradually as its span passes its limit: from (1 - PIXEL_SPLIT_SOFT) of the limit, where it is whole,
- * to (1 + PIXEL_SPLIT_SOFT), where it is split. In between its parts' colors and inner lines fade in, so a small drag
- * never switches a block between whole and split.
+ * to (1 + PIXEL_SPLIT_SOFT), where it is split. In between its parts' colors fade in, so a small drag never switches a
+ * block between whole and split.
  */
 const PIXEL_SPLIT_SOFT = 0.35
 /**
@@ -85,17 +78,6 @@ const PIXEL_SPLIT_SOFT = 0.35
 const SOURCE_TEXELS_ON_SHORT_SIDE = 36
 const SOURCE_SAMPLES_ON_SHORT_SIDE = 288
 const ONE_TEXEL_FROM = 128
-/** Line width as a share of a cell, as in the deck's picture (2 px every 24 px), up to PIXEL_LINE_MAX. */
-export const PIXEL_LINE_SHARE = 2 / 24
-/**
- * The widest a line gets, as a share of the frame's short side: 2 px at 1080 px, as in the deck's picture at 1x. It
- * takes over from 45 cells down (density 0.6 and down): 4 px in a 4K export, about 1 px in a 606 px tall preview.
- */
-export const PIXEL_LINE_MAX = 2 / 1080
-/** How much lighter a line is than its block, as a share of the block's light. */
-export const PIXEL_LINE_CONTRAST = 0.7
-/** Block size in output pixels over which the lines fade in, so small previews show blocks without moiré. */
-const LINE_FADE_PX = [3, 6] as const
 /** Hue bins a block's colored texels vote in. */
 const VIVID_BINS = 12
 /** How sharply the hue covering most of a block wins: a bin with a share 1/VIVID_SHARPNESS below the top counts e^-1 as much. */
@@ -245,25 +227,13 @@ export function pixelLevelWeights(split4: number, split2: number): [number, numb
 }
 
 /**
- * How much of one output pixel the grid's lines cover (CPU twin of the shader's): the pixel `dx`, `dy` cells from the
- * nearest borders across and down, a pixel `pixel` cells wide, lines `width` cells wide. Horizontal and vertical lines
- * overlap at the crossings.
+ * Output color for one output pixel `(x, y)` (x right, y down) from the base-cell color grid `cells` (row-major,
+ * `across` x `down`) on a `width` x `height` frame (CPU twin of `filterPixel`): flat block color with no grid lines.
  */
-export function pixelLineCoverage(dx: number, dy: number, width: number, pixel: number): number {
-  const axis = (d: number) => {
-    const lo = Math.max(Math.abs(d) - pixel / 2, -width / 2)
-    const hi = Math.min(Math.abs(d) + pixel / 2, width / 2)
-    return Math.min(1, Math.max(0, (hi - lo) / pixel))
-  }
-  const x = axis(dx)
-  const y = axis(dy)
-  return x + y - x * y
-}
-
-/** The share of a block the lines cover, for lines `width` blocks wide. */
-export function pixelLineArea(width: number): number {
-  const w = Math.min(1, Math.max(0, width))
-  return 1 - (1 - w) * (1 - w)
+export function pixelSampleAt(cells: readonly Rgb[], across: number, down: number, width: number, height: number, x: number, y: number): Rgb {
+  const cx = Math.min(across - 1, Math.max(0, Math.floor(((x + 0.5) * across) / width)))
+  const cy = Math.min(down - 1, Math.max(0, Math.floor(((y + 0.5) * down) / height)))
+  return cells[cy * across + cx]
 }
 
 /** Cells on the short side for a density 0..1, more and so smaller as it rises (a missing value gives the count at 0.5). */
@@ -317,18 +287,12 @@ export function pixelSourceSamples(frame: Pick<FilterFrame, 'width' | 'height'>,
   return Math.min(8, Math.max(2, Math.ceil(SOURCE_SAMPLES_ON_SHORT_SIDE / texelsOnShort)))
 }
 
-/** Line width in cells at a density: PIXEL_LINE_SHARE of a cell, or less where that would pass PIXEL_LINE_MAX. */
-export function pixelLineWidth(density: number): number {
-  return Math.min(PIXEL_LINE_SHARE, PIXEL_LINE_MAX * pixelCells(density))
-}
-
-/** The slider's value is the density, and `even` is Asymmetrical off. The grid and the line width are in base cells. */
+/** The slider's value is the density, and `even` is Asymmetrical off. The grid is in base cells. */
 export function pixelUniforms(density: number, frame: FilterFrame, even = false): UniformMap {
   const { across, down } = pixelBaseGrid(frame, density, even)
   return {
     uPixelCells: [across, down],
     uPixelFrame: [frame.width, frame.height],
-    uPixelLine: PIXEL_BASE_PER_CELL * pixelLineWidth(density),
     uPixelShort: pixelBaseCells(density),
     uPixelSeed: frame.seed,
     uPixelEven: even,
@@ -347,7 +311,7 @@ const MAX_BLOCK_TEXELS = 4 * MAX_TEXELS_PER_CELL
 
 /**
  * The reduce pass over the frame source (FilterSource.reduce), one texel a base cell: the color of the base cell's
- * block (pixelBlockColor) and, in alpha, the block's level (pixelLevel).
+ * block (pixelBlockColor).
  */
 export const PIXEL_COLORS_GLSL = /* glsl */ `
 uniform vec2 uPixelCells;  // base cells across and down
@@ -496,19 +460,16 @@ vec3 pixelBlockColor(ivec2 origin, int side, float vivid) {
   return mix(mean, pixelFitGamut(L, length(ab), atan(ab.y, ab.x)), vivid);
 }
 
-// Two texels a base cell: the first holds the color the cell shows (its 4 x 4, 2 x 2 and 1 x 1 blocks' colors by the
-// shares pixelLevelWeights gives) and its 4 x 4 group's split, the second its 2 x 2 group's split.
-vec4 pixelColorOf(ivec2 texel) {
-  ivec2 cell = ivec2(texel.x / 2, texel.y);
+// One texel a base cell: the color the cell shows (its 4 x 4, 2 x 2 and 1 x 1 blocks' colors by the shares
+// pixelLevelWeights gives).
+vec4 pixelColorOf(ivec2 cell) {
   int per = textureSize(uSrc, 0).x / int(uPixelCells.x + 0.5);
-  // Asymmetrical off: every base cell shows its 2 x 2 group's block, split from its 4 x 4 group and whole.
+  // Asymmetrical off: every base cell shows its 2 x 2 group's block.
   if (uPixelEven) {
-    if (texel.x % 2 == 1) return vec4(0.0, 0.0, 0.0, 1.0);
     return vec4(pixelBlockColor((cell / 2) * 2 * per, 2 * per, pixelBlockVivid(uPixelShort / 2.0)), 1.0);
   }
   float scale = ${glslFloat(PIXEL_MERGE_BASE)} / uPixelShort;
   float split2 = pixelSplit(pixelSpan((cell / 2) * 2, 2, per), ${glslFloat(PIXEL_MERGE[0])} * scale * pixelJitter(cell / 2, 1));
-  if (texel.x % 2 == 1) return vec4(split2, 0.0, 0.0, 1.0);
   float split4 = pixelSplit(pixelSpan((cell / 4) * 4, 4, per), ${glslFloat(PIXEL_MERGE[1])} * scale * pixelJitter(cell / 4, 2));
   float w4 = 1.0 - split4;
   float w2 = split4 * (1.0 - split2);
@@ -517,81 +478,26 @@ vec4 pixelColorOf(ivec2 texel) {
   if (w4 > 0.0) color += w4 * pixelBlockColor((cell / 4) * 4 * per, 4 * per, pixelBlockVivid(uPixelShort / 4.0));
   if (w2 > 0.0) color += w2 * pixelBlockColor((cell / 2) * 2 * per, 2 * per, pixelBlockVivid(uPixelShort / 2.0));
   if (w1 > 0.0) color += w1 * pixelBlockColor(cell * per, per, pixelBlockVivid(uPixelShort));
-  return vec4(color, split4);
+  return vec4(color, 1.0);
 }
 `
 
 export const PIXEL_GLSL = /* glsl */ `
-uniform sampler2D uPixelColors; // two texels a base cell: its color and 4 x 4 split, then its 2 x 2 split (PIXEL_COLORS_GLSL)
+uniform sampler2D uPixelColors; // one texel a base cell: its block color (PIXEL_COLORS_GLSL)
 uniform vec2 uPixelCells;       // base cells across and down
 uniform vec2 uPixelFrame;
-uniform float uPixelLine;       // line width in base cells
 
-// A base cell's color and, in alpha, its 4 x 4 group's split.
-vec4 pixelBlockAt(ivec2 cell) {
-  ivec2 c = clamp(cell, ivec2(0), ivec2(uPixelCells) - 1);
-  return texelFetch(uPixelColors, ivec2(2 * c.x, c.y), 0);
-}
-
-// A base cell's 2 x 2 group's split.
-float pixelSplit2At(ivec2 cell) {
-  ivec2 c = clamp(cell, ivec2(0), ivec2(uPixelCells) - 1);
-  return texelFetch(uPixelColors, ivec2(2 * c.x + 1, c.y), 0).r;
-}
-
-// Line contrast per channel: the full contrast, or less where a line would push the channel past 1.
-vec3 pixelContrast(vec3 c) {
-  return min(vec3(${glslFloat(PIXEL_LINE_CONTRAST)}), 1.0 / max(c, vec3(1e-6)) - 1.0);
-}
-
-// How much of a pixel the lines cover along one axis: the pixel d base cells from the nearest block edge, p base
-// cells wide, the line w base cells wide (pixelLineCoverage in pixel.ts).
-float pixelLineAxis(float d, float w, float p) {
-  float lo = max(abs(d) - 0.5 * p, -0.5 * w);
-  float hi = min(abs(d) + 0.5 * p, 0.5 * w);
-  return clamp((hi - lo) / p, 0.0, 1.0);
-}
-
-// The lines of blocks s base cells wide at f (base cells), lighter by up to 1 and the inside darker so that they
-// average 0 over each block; the frame's own edges have no line. They fade in with the block's size in pixels.
-float pixelLevelLines(vec2 f, float s, vec2 cells, float w, float p, float basePx) {
-  vec2 r = mod(f, s);
-  vec2 edge = f - r + step(0.5 * s, r) * s;
-  vec2 d = min(r, s - r);
-  d.x = edge.x <= 0.0 || edge.x >= cells.x ? s : d.x;
-  d.y = edge.y <= 0.0 || edge.y >= cells.y ? s : d.y;
-  float cx = pixelLineAxis(d.x, w, p);
-  float cy = pixelLineAxis(d.y, w, p);
-  float ws = min(w / s, 1.0);
-  float area = 1.0 - (1.0 - ws) * (1.0 - ws);
-  return smoothstep(${glslFloat(LINE_FADE_PX[0])}, ${glslFloat(LINE_FADE_PX[1])}, s * basePx) * (cx + cy - cx * cy - area) / (1.0 - area);
+// A base cell's color.
+vec3 pixelBlockAt(ivec2 cell) {
+  ivec2 c = clamp(cell, ivec2(0), ivec2(uPixelCells + 0.5) - 1);
+  return texelFetch(uPixelColors, c, 0).rgb;
 }
 
 vec3 filterPixel(vec3 display, ivec2 px, float weight) {
   ivec2 cells = ivec2(uPixelCells + 0.5);
   vec2 f = (vec2(px) + 0.5) * uPixelCells / uPixelFrame;
   ivec2 cell = clamp(ivec2(floor(f)), ivec2(0), cells - 1);
-  vec2 q = f - vec2(cell);
-  float basePx = min(uPixelFrame.x / uPixelCells.x, uPixelFrame.y / uPixelCells.y);
-  float p = 1.0 / basePx;
-  float w = uPixelLine;
-  // Flat blocks: the color changes to the next base cell's over the line's width (a pixel at least); inside a whole
-  // block the next base cell shows the same color. The frame's own edge has nothing across.
-  ivec2 across = cell + ivec2(q.x < 0.5 ? -1 : 1, 0);
-  ivec2 down = cell + ivec2(0, q.y < 0.5 ? -1 : 1);
-  float bx = across.x < 0 || across.x >= cells.x ? 0.0 : clamp(0.5 - min(q.x, 1.0 - q.x) / max(w, p), 0.0, 0.5);
-  float by = down.y < 0 || down.y >= cells.y ? 0.0 : clamp(0.5 - min(q.y, 1.0 - q.y) / max(w, p), 0.0, 0.5);
-  vec4 own = pixelBlockAt(cell);
-  vec3 color = mix(mix(own.rgb, pixelBlockAt(across).rgb, bx), mix(pixelBlockAt(down).rgb, pixelBlockAt(ivec2(across.x, down.y)).rgb, bx), by);
-  // The lines of the 4 x 4, 2 x 2 and 1 x 1 blocks by the shares the cell shows of each (pixelLevelWeights), so a
-  // group's inner lines fade in as it splits. Lines lighter by the contrast, the inside darker by the same light, so
-  // every block keeps its color.
-  float split4 = own.a;
-  float split2 = pixelSplit2At(cell);
-  float lines = (1.0 - split4) * pixelLevelLines(f, 4.0, uPixelCells, w, p, basePx)
-    + split4 * (1.0 - split2) * pixelLevelLines(f, 2.0, uPixelCells, w, p, basePx)
-    + split4 * split2 * pixelLevelLines(f, 1.0, uPixelCells, w, p, basePx);
-  return color * (1.0 + pixelContrast(color) * lines);
+  return pixelBlockAt(cell);
 }
 `
 
@@ -609,7 +515,7 @@ export const PIXEL_FILTER: OutputFilter = {
       uniform: 'uPixelColors',
       size: (frame, density, output) => {
         const { across, down } = pixelBaseGrid(frame, density, isPixelEven(output))
-        return { width: 2 * across, height: down }
+        return { width: across, height: down }
       },
       glsl: PIXEL_COLORS_GLSL,
       apply: 'pixelColorOf',

@@ -8,22 +8,17 @@ import {
   isPixelEven,
   PIXEL_BASE_PER_CELL,
   PIXEL_FILTER,
-  PIXEL_LINE_CONTRAST,
-  PIXEL_LINE_MAX,
-  PIXEL_LINE_SHARE,
   PIXEL_MAX_CELLS,
   PIXEL_MIN_CELLS,
-  pixelCells,
-  pixelGrid,
-  pixelLineArea,
-  pixelLineCoverage,
   pixelBaseCells,
   pixelBaseGrid,
   pixelBlockVivid,
   pixelCellColor,
+  pixelCells,
+  pixelGrid,
   pixelLayout,
   pixelLevelWeights,
-  pixelLineWidth,
+  pixelSampleAt,
   pixelSourceTexelsPerCell,
   pixelUniforms,
   pixelVivid,
@@ -102,49 +97,41 @@ describe('pixel filter', () => {
     }
   })
 
-  it('draws crisp lines 2/24 of a cell wide, at most 2 px at 1080 px on the short side, so a preview shows the grid an export shows', () => {
-    expect(PIXEL_LINE_SHARE).toBeCloseTo(2 / 24, 6)
-    expect(PIXEL_LINE_MAX).toBeCloseTo(2 / 1080, 9)
-    // Line width in a 4K export (2160 px on the short side) at a density.
-    const px4k = (d: number) => (pixelLineWidth(d) * 2160) / pixelCells(d)
-    expect(pixelLineWidth(1)).toBe(PIXEL_LINE_SHARE)
-    expect(px4k(1)).toBeCloseTo(1.25, 6)
-    for (const d of [0, 0.25, 0.5]) expect(px4k(d)).toBeCloseTo(4, 6)
-    for (let k = 1; k < STEPS.length; k++) {
-      expect(px4k(STEPS[k])).toBeLessThanOrEqual(4 + 1e-9)
-      expect(px4k(STEPS[k])).toBeLessThanOrEqual(px4k(STEPS[k - 1]) + 1e-9)
-    }
-    // A pixel on the border is covered, one well inside its cell isn't, and the crossings count once.
-    expect(pixelLineCoverage(0, 0.4, 0.06, 0.02)).toBe(1)
-    expect(pixelLineCoverage(0.4, 0.4, 0.06, 0.02)).toBe(0)
-    expect(pixelLineCoverage(0, 0, 0.06, 0.02)).toBe(1)
-    // A line thinner than a pixel covers that pixel by its share.
-    expect(pixelLineCoverage(0, 0.4, 0.01, 0.02)).toBeCloseTo(0.5, 6)
-  })
+  it('draws flat flush blocks with no grid lines between same-color or adjacent cells (owner, 2026-12-14)', () => {
+    expect(PIXEL_FILTER.glsl).not.toContain('uPixelLine')
+    expect(PIXEL_FILTER.glsl).not.toContain('pixelLevelLines')
+    expect(PIXEL_FILTER.glsl).not.toContain('pixelContrast')
+    expect(PIXEL_FILTER.glsl).not.toContain('mix(')
 
-  it('keeps every cell its mean: the lines get lighter and the inside darker by the same light', () => {
-    // Cells of a few sizes with lines 2/24 of a cell, and the biggest cells with the capped lines: 4 px in a 4K
-    // export, 1.12 px in a 606 px tall preview.
-    const cases: [number, number][] = [...[6, 12, 42, 120].map((cellPx): [number, number] => [cellPx, PIXEL_LINE_SHARE]), [270, 4 / 270], [76, 1.12 / 76]]
-    for (const [cellPx, width] of cases) {
-      const pixel = 1 / cellPx
-      const area = pixelLineArea(width)
-      // The brightness factor at each pixel of a cell, as the shader draws it, averaged over the cell.
-      let sum = 0
-      let lines = 0
-      let n = 0
-      for (let j = 0; j < cellPx; j++) {
-        for (let i = 0; i < cellPx; i++) {
-          const dx = (i + 0.5) / cellPx - 0.5
-          const dy = (j + 0.5) / cellPx - 0.5
-          const cover = pixelLineCoverage(0.5 - Math.abs(dx), 0.5 - Math.abs(dy), width, pixel)
-          sum += 1 + (PIXEL_LINE_CONTRAST * (cover - area)) / (1 - area)
-          lines = Math.max(lines, cover)
-          n++
-        }
+    const blue = hexToLinear('#0064E0')
+    const orange = hexToLinear('#FF4F00')
+    // Two adjacent blocks of the same color produce identical output at every pixel, including along the cell border.
+    for (const [width, height] of [
+      [1280, 720],
+      [3840, 2160],
+    ]) {
+      const { across, down } = pixelBaseGrid({ width, height }, 0.35, true)
+      const sameColor = Array.from({ length: across * down }, () => blue)
+      for (let x = 0; x < width; x++) {
+        expect(pixelSampleAt(sameColor, across, down, width, height, x, Math.floor(height / 2))).toEqual(blue)
       }
-      expect(sum / n, `${cellPx} px cells`).toBeCloseTo(1, 2)
-      expect(lines).toBeGreaterThan(0.3)
+      // Adjacent blocks of different colors meet directly edge-to-edge with zero line or intermediate seam pixels.
+      const splitX = Math.floor(across / 2)
+      const twoColor = Array.from({ length: across * down }, (_, i) => (i % across < splitX ? blue : orange))
+      let sawBlue = false
+      let sawOrange = false
+      let transitions = 0
+      let prev = pixelSampleAt(twoColor, across, down, width, height, 0, Math.floor(height / 2))
+      for (let x = 0; x < width; x++) {
+        const sample = pixelSampleAt(twoColor, across, down, width, height, x, Math.floor(height / 2))
+        expect(sample === blue || sample === orange).toBe(true)
+        if (sample === blue) sawBlue = true
+        if (sample === orange) sawOrange = true
+        if (sample !== prev) transitions++
+        prev = sample
+      }
+      expect(sawBlue && sawOrange).toBe(true)
+      expect(transitions).toBe(1)
     }
   })
 
@@ -231,13 +218,13 @@ describe('pixel filter', () => {
       for (let n = 5; n <= 300; n++) expect(pixelBlockVivid(n)).toBeLessThanOrEqual(pixelBlockVivid(n - 1))
     })
 
-    it('works each base cell out once per frame, two texels a base cell', () => {
+    it('works each base cell out once per frame, one texel a base cell', () => {
       const reduce = PIXEL_FILTER.source!.reduce!
       for (const density of [0, 0.5, 1]) {
         const { across, down } = pixelBaseGrid({ width: 1080, height: 1350 }, density)
-        expect(reduce.size({ width: 1080, height: 1350, seed: 1 }, density)).toEqual({ width: 2 * across, height: down })
+        expect(reduce.size({ width: 1080, height: 1350, seed: 1 }, density)).toEqual({ width: across, height: down })
       }
-      expect(reduce.glsl).toContain(`vec4 ${reduce.apply}(ivec2 texel)`)
+      expect(reduce.glsl).toContain(`vec4 ${reduce.apply}(ivec2 cell)`)
       expect(PIXEL_FILTER.glsl).toContain(`uniform sampler2D ${reduce.uniform};`)
     })
   })
@@ -305,7 +292,6 @@ describe('pixel filter', () => {
     expect(pixelUniforms(0.5, { width: 3840, height: 2160, seed: 3 })).toEqual({
       uPixelCells: [121, 68],
       uPixelFrame: [3840, 2160],
-      uPixelLine: 2 * PIXEL_LINE_MAX * 34,
       uPixelShort: 68,
       uPixelSeed: 3,
       uPixelEven: false,
@@ -313,7 +299,6 @@ describe('pixel filter', () => {
     expect(pixelUniforms(0, { width: 1080, height: 1920, seed: 3 })).toEqual({
       uPixelCells: [16, 28],
       uPixelFrame: [1080, 1920],
-      uPixelLine: 2 * PIXEL_LINE_MAX * 8,
       uPixelShort: 16,
       uPixelSeed: 3,
       uPixelEven: false,
@@ -321,7 +306,6 @@ describe('pixel filter', () => {
     expect(pixelUniforms(1, { width: 1080, height: 1350, seed: 3 })).toEqual({
       uPixelCells: [288, 360],
       uPixelFrame: [1080, 1350],
-      uPixelLine: 2 * PIXEL_LINE_SHARE,
       uPixelShort: 288,
       uPixelSeed: 3,
       uPixelEven: false,
@@ -346,7 +330,7 @@ describe('pixel filter', () => {
           for (const output of [undefined, {}, { pixelEven: 0 }]) {
             expect(PIXEL_FILTER.uniforms(d, frame, output)).toEqual(pixelUniforms(d, frame))
             expect(source.size(frame, d, output)).toEqual(source.size(frame, d))
-            expect(reduce.size(frame, d, output)).toEqual({ width: 2 * pixelBaseGrid(frame, d).across, height: pixelBaseGrid(frame, d).down })
+            expect(reduce.size(frame, d, output)).toEqual({ width: pixelBaseGrid(frame, d).across, height: pixelBaseGrid(frame, d).down })
           }
         }
       }
@@ -368,7 +352,7 @@ describe('pixel filter', () => {
           expect(size).toEqual({ width: texels * base.across, height: texels * base.down })
           expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(36)
           expect(Math.max(size.width, size.height)).toBeLessThanOrEqual(512)
-          expect(reduce.size(frame, d, EVEN)).toEqual({ width: 2 * base.across, height: base.down })
+          expect(reduce.size(frame, d, EVEN)).toEqual({ width: base.across, height: base.down })
           expect(PIXEL_FILTER.uniforms(d, { ...frame, seed: 5 }, EVEN)).toEqual({ ...pixelUniforms(d, { ...frame, seed: 5 }), uPixelCells: [base.across, base.down], uPixelEven: true })
         }
       }
@@ -397,9 +381,9 @@ describe('pixel filter', () => {
       }
     })
 
-    it('works out each base cell as its 2 x 2 group in the reduce pass, which the output pass reads as split from its 4 x 4 group and whole', () => {
+    it('works out each base cell as its 2 x 2 group in the reduce pass, with no grid lines in the output pass', () => {
       expect(reduce.glsl).toContain('uniform bool uPixelEven;')
-      expect(reduce.glsl).toMatch(/if \(uPixelEven\) \{\n\s+if \(texel\.x % 2 == 1\) return vec4\(0\.0, 0\.0, 0\.0, 1\.0\);\n\s+return vec4\(pixelBlockColor\(\(cell \/ 2\) \* 2 \* per, 2 \* per, pixelBlockVivid\(uPixelShort \/ 2\.0\)\), 1\.0\);/)
+      expect(reduce.glsl).toMatch(/if \(uPixelEven\) \{\n\s+return vec4\(pixelBlockColor\(\(cell \/ 2\) \* 2 \* per, 2 \* per, pixelBlockVivid\(uPixelShort \/ 2\.0\)\), 1\.0\);/)
     })
   })
 })
