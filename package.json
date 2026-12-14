@@ -12,6 +12,7 @@
     "light:audit": "node scripts/light/audit.mjs",
     "light:fit": "node scripts/light/fit.mjs",
     "light:profile": "node scripts/light/profile.mjs",
+    "eval:hex": "node scripts/light/hex-eval.mjs",
     "mcp:verify": "node scripts/mcp/verify.mjs"
   },
   "dependencies": {
