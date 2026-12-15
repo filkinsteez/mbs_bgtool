@@ -544,6 +544,113 @@
   white-space: nowrap;
 }
 
+/* Disabled tile (e.g. White/Ice mixes while Light mode is on): stays in place so the grid never jumps. */
+.tool-tile[data-disabled] {
+  cursor: default;
+}
+
+.tool-tile[data-disabled] .tool-tile-face {
+  opacity: 0.35;
+}
+
+.tool-tile[data-disabled] > .tool-tile-label {
+  opacity: 0.55;
+}
+
+.tool-tile[data-disabled]:hover .tool-tile-face {
+  outline-color: transparent;
+}
+
+/* Dots (Toga's premade Color mix circles): three to a row, each a split circle of the option's colors with its name
+   centered under it. The circle takes the ring, and long names wrap cleanly to a second line. */
+.tool-tiles[data-kind='dot'] {
+  --tile-height: 44px;
+  --name-gap: 8px;
+}
+
+.tool-tiles[data-kind='dot'] .tool-tiles-options {
+  gap: 12px 8px;
+  /* Room for the top row's ring, 4px past its circle. */
+  padding-top: 4px;
+}
+
+.tool-tiles[data-kind='dot'] .tool-tile {
+  justify-items: center;
+  align-content: start;
+}
+
+.tool-tiles[data-kind='dot'] .tool-tile-face {
+  width: var(--tile-height);
+  border-radius: 50%;
+}
+
+.tool-tiles[data-kind='dot'] .tool-tile > .tool-tile-label {
+  max-width: 100%;
+  white-space: normal;
+}
+
+/* A thin line over a group of tiles that follows another in the same card (Colors, then Color mix). */
+.tool-tiles[data-divided] {
+  padding-top: 4px;
+}
+
+.tool-tiles[data-divided]::before {
+  content: '';
+  height: 1px;
+  margin-bottom: 4px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* Adjust the color mix (Refine): a disclosure row that shows and hides the color sliders and per-color switches. */
+.tool-refine {
+  display: flex;
+  flex-direction: column;
+  gap: var(--card-gap);
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.tool-refine-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 2px 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--dial-text-label);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+}
+
+.tool-refine-toggle:hover {
+  color: var(--dial-text-primary);
+}
+
+.tool-refine-toggle:focus-visible {
+  outline-color: var(--dial-text-primary);
+}
+
+.tool-refine-toggle:hover .tool-step-chevron {
+  opacity: 1;
+}
+
+.tool-refine-toggle[aria-expanded='false'] .tool-step-chevron {
+  transform: rotate(-90deg);
+}
+
+.tool-refine-body[hidden] {
+  display: none;
+}
+
 /* The color percentages (MixControl), under the pack strips: DialKit's sliders, one per pack color, as far apart as
    DialKit's controls in a folder, or as the card's parts where the panel is shorter. */
 .tool-mix {
@@ -572,6 +679,63 @@
 /* The steps: DialKit's own marks, which it shows only on hover, kept at their hover color. */
 .tool-mix .dialkit-slider-hashmark {
   background: var(--dial-border-hover);
+}
+
+/* A row: the slider, then the color's on/off switch at its right. */
+.tool-mix-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tool-mix-slider {
+  flex: 1;
+  min-width: 0;
+}
+
+.tool-mix-switch {
+  flex: none;
+  position: relative;
+  width: 24px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.tool-mix-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+  opacity: 0.55;
+  transition: transform 0.15s, opacity 0.15s;
+}
+
+.tool-mix-switch[aria-checked='true'] {
+  background: #0064e0;
+}
+
+.tool-mix-switch[aria-checked='true']::after {
+  transform: translateX(10px);
+  opacity: 1;
+}
+
+.tool-mix-switch:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.tool-mix-switch:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: 2px;
 }
 
 /* A color at 0% is off. */
@@ -864,6 +1028,21 @@
     --tile-height: 24px;
   }
 
+  .tool-tiles[data-kind='dot'] {
+    --tile-height: 38px;
+    --name-gap: 6px;
+  }
+
+  .tool-tiles[data-kind='dot'] .tool-tiles-options {
+    gap: 8px 6px;
+    padding-top: 3px;
+  }
+
+  .tool-refine {
+    margin-top: 2px;
+    padding-top: 6px;
+  }
+
   .tool-tile-mark {
     gap: 4px;
   }
@@ -908,6 +1087,10 @@
 
   .tool-tiles[data-kind='swatch'] {
     --tile-height: 20px;
+  }
+
+  .tool-tiles[data-kind='dot'] {
+    --tile-height: 38px;
   }
 
   /* Too short for the taller buttons: Filter's are one row high, with the mark beside the name. */
@@ -965,6 +1148,10 @@
 
   .tool-tiles[data-kind='swatch'] {
     --tile-height: 16px;
+  }
+
+  .tool-tiles[data-kind='dot'] {
+    --tile-height: 32px;
   }
 }
 

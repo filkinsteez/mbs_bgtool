@@ -298,8 +298,10 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
     are gone, and looks are softer in general. No Seed slider (owner,
     2026-11-06).
   - The panel is four numbered steps, top to bottom: "1. Pick a color
-    pack" (the pack strips, the color sliders and, for Primary and
-    Atmospheric since 2026-11-25, the Light mode toggle), "2. Pick
+    pack" (the 2×2 pack strips, Toga's "Color mix" split-circle presets,
+    the collapsible "Adjust the color mix" color sliders with per-color
+    on/off switches since 2026-12-15, and for Primary and Atmospheric
+    since 2026-11-25, the Light mode toggle), "2. Pick
     a mood" (the moods, then three picture options in Contour and Sunrise
     since 2026-11-24, then Shuffle; Play sat under it from 2026-11-25
     until the timeline under the image took its place on 2026-11-30),
@@ -570,6 +572,30 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
     ratio: `4 s` + `1 s` at `5 s`).
   - `scripts/light/motion-check.mjs` drives the timeline and Export video
     in Chrome and checks them; it needs `SHOW_MOTION` on.
+- Color mix selector (owner, 2026-12-15, ported from
+  `thisistoga/mbs_bgtool-TC`): inside Step 1's Colors card, below our 2×2
+  pack grid and separated by a hairline divider, a "Color mix" grid shows
+  Toga's premade mixes as 3-to-a-row split circles (`src/tool/colorPairs.ts`,
+  `PairPicker` in `src/tool/panelPickers.tsx`, `.tool-tiles[data-kind='dot']`
+  in `src/styles/tool.css`): Primary (All colors, Blue & White, Blue & Black,
+  White & Black), Atmospheric (All colors, Blue & Ice, Steel & Ice, Blue &
+  Steel), Bold (Blue & Cyan, Yellow & Orange, Blue & Yellow, Blue, Cyan &
+  Yellow), and Elemental (Blue & Lime, Forest & Lime, Blue & Plum, Sand &
+  Blue, Sand, Blue & Lime, Sand, Blue & Plum, Sand, Lime, Blue & Plum).
+  Each circle uses our current Saffron pack hexes in hue order and sets
+  its mix on 5% steps with no new URL parameter (stored in `mix=`). A
+  plain `/` link opens on Bold's first mix (`Blue & Cyan`, `openingState`
+  in `src/tool/state.ts`), and picking a pack switches to that pack's
+  first mix (`startMix`), while links that already name `pack=` without
+  `mix=` still open on the pack's default mix. Under "Color mix", a
+  collapsible "Adjust the color mix" row (`src/tool/Refine.tsx`, shut on
+  load) reveals the 5% color sliders with a per-color on/off switch at
+  the right of each row (`src/tool/MixControl.tsx`), keeping at least 2
+  colors on and max 90% per color (no 1-color 100% mode). In Light mode
+  (Primary and Atmospheric), mixes that include the disabled ground color
+  (White or Ice, plus Primary's All colors) stay in place greyed out and
+  disabled, and the Light mode toggle stays visible outside "Adjust the
+  color mix".
 - Brief: `docs/light/BRIEF.md`. Roadmap: `docs/light/ROADMAP.md`.
 
 ## MCP server (owner, 2026-12-03)

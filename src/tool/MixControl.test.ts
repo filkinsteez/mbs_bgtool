@@ -2,9 +2,10 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { getPack, PACKS, type ColorPack } from '@/light'
-import { defaultMix, formatMix, linkMix, mixFromShares, mixPercents, neighbourMixes, setColorOn, setShare, type ColorMix } from '@/light/color/mix'
+import { defaultMix, formatMix, linkMix, MAX_SHARE, MIN_COLORS_ON, mixFromShares, mixPercents, neighbourMixes, setColorOn, setShare, type ColorMix } from '@/light/color/mix'
 import { HUE_ORDER, hueOrder } from '@/light/color/packs'
-import { MixControl, runStep, type MixRun } from './MixControl'
+import { MixControl, runStep, toggleMixColor, type MixRun } from './MixControl'
+import { Refine } from './Refine'
 
 /** The control's markup for a pack and mix, as the server draws it. */
 const markup = (pack: ColorPack, mix: ColorMix) => renderToStaticMarkup(createElement(MixControl, { pack, mix, onChange: () => {} }))
@@ -130,5 +131,72 @@ describe('the color rows in light mode', () => {
     const html = markup(primary, defaultMix(primary))
     expect(labels(html)).toEqual(['White', 'Meta Blue', 'Near-black'])
     expect(disabledRows(html)).toEqual([false, false, false])
+  })
+
+  it('disable White or Ice’s per-color switch in light mode while keeping active colors’ switches accurate', () => {
+    const atmospheric = getPack('atmospheric')
+    const ice = mixFromShares(atmospheric, [0.7, 0, 0.1, 0.1, 0.1])!
+    const html = renderToStaticMarkup(createElement(MixControl, { pack: atmospheric, mix: ice, onChange: () => {}, disabled: at(atmospheric, 'Ice') }))
+    const switches = [...html.matchAll(/<button[^>]*class="tool-mix-switch"[^>]*>/g)].map(([tag]) => ({
+      label: /aria-label="([^"]+)"/.exec(tag)?.[1],
+      checked: tag.includes('aria-checked="true"'),
+      disabled: tag.includes('disabled'),
+    }))
+    expect(switches).toEqual([
+      { label: 'Meta Blue', checked: true, disabled: false },
+      { label: 'Ice', checked: false, disabled: true },
+      { label: 'Steel', checked: true, disabled: false },
+      { label: 'Slate', checked: true, disabled: false },
+      { label: 'Near-black', checked: true, disabled: false },
+    ])
+  })
+})
+
+describe('per-color switches and Refine disclosure', () => {
+  it('render one switch per color, disabling active switches once only 2 colors remain on', () => {
+    const bold = getPack('bold')
+    const pair = mixFromShares(bold, [0.6, 0.4, 0, 0])!
+    const html = markup(bold, pair)
+    const switches = [...html.matchAll(/<button[^>]*class="tool-mix-switch"[^>]*>/g)].map(([tag]) => ({
+      label: /aria-label="([^"]+)"/.exec(tag)?.[1],
+      checked: tag.includes('aria-checked="true"'),
+      disabled: tag.includes('disabled'),
+    }))
+    expect(switches).toEqual([
+      { label: 'Meta Blue', checked: true, disabled: true },
+      { label: 'Cyan', checked: true, disabled: true },
+      { label: 'Yellow', checked: false, disabled: false },
+      { label: 'Orange-red', checked: false, disabled: false },
+    ])
+  })
+
+  it('toggle colors off and back on in 5% steps, keeping at least 2 colors on and none over 90%', () => {
+    const bold = getPack('bold')
+    const [blue, cyan, yellow] = ['Meta Blue', 'Cyan', 'Yellow'].map((name) => at(bold, name))
+    // Turning off a third color when Meta Blue is already at 90% still turns it off cleanly without exceeding 90%.
+    const tight = mixFromShares(bold, [0.9, 0.05, 0.05, 0])!
+    const offYellow = toggleMixColor(bold, tight, yellow)
+    expect(mixPercents(bold, offYellow)).toEqual([90, 10, 0, 0])
+    expect(Math.max(...offYellow.shares)).toBeLessThanOrEqual(MAX_SHARE + 1e-9)
+
+    // With 2 colors on, toggling either active color off leaves the mix unchanged (MIN_COLORS_ON = 2).
+    expect(MIN_COLORS_ON).toBe(2)
+    expect(toggleMixColor(bold, offYellow, cyan)).toEqual(offYellow)
+    expect(toggleMixColor(bold, offYellow, blue)).toEqual(offYellow)
+
+    // Toggling Yellow back on restores it on a 5% step, summing to 100%.
+    const backOn = toggleMixColor(bold, offYellow, yellow, 0.15)
+    const percents = mixPercents(bold, backOn)
+    expect(percents[yellow]).toBe(15)
+    expect(percents.every((p) => p % 5 === 0)).toBe(true)
+    expect(percents.reduce((a, b) => a + b, 0)).toBe(100)
+  })
+
+  it('start "Adjust the color mix" collapsed when the page loads', () => {
+    const html = renderToStaticMarkup(createElement(Refine, null, createElement('span', null, 'sliders')))
+    expect(html).toContain('Adjust the color mix')
+    expect(html).toContain('aria-expanded="false"')
+    expect(html).toContain('hidden=""')
+    expect(html).not.toContain('sliders')
   })
 })

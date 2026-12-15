@@ -10,6 +10,7 @@ import { panelLayout, panelSteps, StepTitle, withLabels, type PanelBlock, type P
 /** The tool's slots in panel order, as `Tool` lays them out. */
 const SLOTS = [
   { paths: ['colors'], replace: true, card: 'colors', step: '1. Pick a color pack' },
+  { paths: ['pair'], card: 'colors' },
   { paths: ['mix'], replace: true, card: 'colors' },
   { paths: ['mood'], replace: true, card: 'mood', step: '2. Pick a mood' },
   { paths: [CHOICE_PATH], card: 'mood' },
@@ -42,14 +43,14 @@ describe('tool panel layout', () => {
     DialStore.registerPanel(id, 'Check', buildDialConfig(DEFAULT_STATE, 'Export', 'none'))
     const offBlocks = panelLayout(paths(), SLOTS)
     expect(shows(paths(), offBlocks)).toEqual([
-      { card: 'colors', shows: ['colors', 'mix'] },
+      { card: 'colors', shows: ['colors', 'pair', 'mix'] },
       { card: 'mood', shows: ['mood', CHOICE_PATH, 'seed'] },
       { card: 'filter', shows: ['filter'] },
       { card: 'export', shows: ['format', 'size', 'export'] },
     ])
     const off = panelSteps(offBlocks, SLOTS)
     expect(stepShows(paths(), off)).toEqual([
-      { title: '1. Pick a color pack', shows: ['colors', 'mix'] },
+      { title: '1. Pick a color pack', shows: ['colors', 'pair', 'mix'] },
       { title: '2. Pick a mood', shows: ['mood', CHOICE_PATH, 'seed'] },
       { title: '3. Apply a filter', shows: ['filter'] },
       { title: '4. Export', shows: ['format', 'size', 'export'] },

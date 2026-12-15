@@ -7,8 +7,8 @@ import { DialStore, useDialKitController } from 'dialkit'
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { frameAspect, getPack, isPackId, type PackId } from '@/light'
 import { lightGroundIndex } from '@/light/color/lightMode'
-import { mixForPack } from '@/light/color/mix'
 import { COLOR_DESIGN_PACK } from '@/light/color/stage'
+import { PAIR_PATH, startMix } from './colorPairs'
 import { clampDrag, keepsLine, type LightDrag } from './controls'
 import { clampSize, sizeName } from './customSize'
 import {
@@ -37,8 +37,9 @@ import { FormatPicker } from './FormatPicker'
 import { motionLine, SHOW_MOTION } from './motion'
 import { timelineKey } from './motionTimeline'
 import { CHOICE_PATH, shownChoice, type MoodChoice } from './moodChoices'
-import { ChoicePicker, FilterPicker, MoodPicker, PackPicker } from './panelPickers'
+import { ChoicePicker, FilterPicker, MoodPicker, PackPicker, PairPicker } from './panelPickers'
 import { Preview } from './Preview'
+import { Refine } from './Refine'
 import { copyText, LINK_COPIED, LINK_NOT_COPIED, shareLink } from './share'
 import { SizeFields } from './SizeFields'
 import {
@@ -47,6 +48,7 @@ import {
   DEFAULT_STATE,
   frameSize,
   isMoodId,
+  openingState,
   parseQuery,
   randomSeed,
   readSeed,
@@ -74,6 +76,8 @@ const MOOD_PATHS = ['mood']
 /** The options under the Mood tiles go between them and Shuffle. */
 const CHOICE_PATHS = [CHOICE_PATH]
 const PACK_PATHS = [PACK_DIAL_KEY]
+/** Toga's premade Color mix circles go between the pack strips and the color sliders. */
+const PAIR_PATHS = [PAIR_PATH]
 const MIX_PATHS = [MIX_DIAL_KEY]
 const SEED_PATHS = [SEED_DIAL_KEY]
 const FILTER_PATHS = [FILTER_DIAL_KEY]
@@ -144,7 +148,7 @@ export function ExportActions({
 }
 
 export function Tool({ searchParams }: { searchParams: SearchParams }) {
-  const [start] = useState(() => parseQuery(searchParams))
+  const [start] = useState(() => openingState(searchParams))
   const panelMood = useSyncExternalStore(subscribePanel, readPanelMood, readNoMood)
   const mood = isMoodId(panelMood) ? panelMood : start.mood
   const panelFilter = useSyncExternalStore(subscribePanel, readPanelFilter, readNoMood)
@@ -334,14 +338,10 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
     placeDrag(canDrag ? choice.drag && clampDrag(choice.drag) : undefined)
   }
 
-  /**
-   * A new pack keeps Meta Blue's share, and its other colors share the rest evenly. In light mode the share counts
-   * with White or Ice back, so the new pack doesn't start from the light mix.
-   */
+  /** A new pack starts on its first Color mix option (`startMix`), whatever the mix of the pack before it. */
   function choosePack(next: PackId) {
     if (next === pack) return
-    const from = fullPanelMix(pack, panelMix(dial.values, pack), groundShareRef.current)
-    DialStore.updateValues(PANEL_ID, { [PACK_DIAL_KEY]: next, [MIX_DIAL_KEY]: mixPanelValue(mixForPack(getPack(pack), from, getPack(next))) })
+    DialStore.updateValues(PANEL_ID, { [PACK_DIAL_KEY]: next, [MIX_DIAL_KEY]: mixPanelValue(startMix(next)) })
   }
 
   /** Custom size starts at the size of the frame shown, so the picture stays as it is until Width or Height changes. */
@@ -506,15 +506,22 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
               step: '1. Pick a color pack',
             },
             {
+              paths: PAIR_PATHS,
+              node: <PairPicker pack={pack} mix={mix} light={light} onChange={(next) => setValue(MIX_DIAL_KEY, mixPanelValue(next))} />,
+              card: 'colors',
+            },
+            {
               paths: MIX_PATHS,
               node: (
-                <MixControl
-                  pack={getPack(pack)}
-                  mix={mix}
-                  onChange={(next) => setValue(MIX_DIAL_KEY, mixPanelValue(next))}
-                  onDragging={pictureMix.setDragging}
-                  disabled={light ? lightGroundIndex(getPack(pack)) : undefined}
-                />
+                <Refine>
+                  <MixControl
+                    pack={getPack(pack)}
+                    mix={mix}
+                    onChange={(next) => setValue(MIX_DIAL_KEY, mixPanelValue(next))}
+                    onDragging={pictureMix.setDragging}
+                    disabled={light ? lightGroundIndex(getPack(pack)) : undefined}
+                  />
+                </Refine>
               ),
               replace: true,
               card: 'colors',

@@ -3,12 +3,15 @@ import path from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import type { MoodId } from '@/light'
+import { getPack, type MoodId } from '@/light'
+import { lightMix } from '@/light/color/lightMode'
+import { defaultMix } from '@/light/color/mix'
+import { ALL_COLORS, optionMix } from './colorPairs'
 import { CHOICE_PATH, MOOD_CHOICES, type MoodChoice } from './moodChoices'
-import { ChoicePicker, FilterPicker, PackPicker } from './panelPickers'
+import { ChoicePicker, circleFill, FilterPicker, PackPicker, PairPicker } from './panelPickers'
 import { choicePicture, moodPicture } from './panelPictures'
 import { MOOD_IDS } from './state'
-import { optionForKey } from './TilePicker'
+import { enabledOptionForKey, optionForKey } from './TilePicker'
 
 describe('panel tiles', () => {
   it('move with the arrow keys, wrap at both ends, and jump with Home and End', () => {
@@ -96,5 +99,61 @@ describe('panel tiles', () => {
     const pictures = (['contour', 'sunset'] as const).flatMap((mood) => (MOOD_CHOICES[mood] ?? []).map((_, index) => choicePicture(mood, index)))
     expect(pictures).toEqual([1, 2, 3].map((n) => `/panel/contour-choice-${n}.webp`).concat([1, 2, 3, 4].map((n) => `/panel/sunset-choice-${n}.webp`)))
     expect(pictures.filter((src) => !existsSync(path.join(process.cwd(), 'public', src)))).toEqual([])
+  })
+
+  it('draw Color mix split circles in equal parts with Saffron hexes, three to a row, divided from pack strips', () => {
+    expect(circleFill(['#0064E0', '#25C8EE'])).toBe('conic-gradient(from 180deg, #0064E0 0% 50%, #25C8EE 50% 100%)')
+    expect(circleFill(['#111111', '#222222', '#333333', '#444444'])).toBe('conic-gradient(from -45deg, #111111 0% 25%, #222222 25% 50%, #333333 50% 75%, #444444 75% 100%)')
+    const html = renderToStaticMarkup(createElement(PairPicker, { pack: 'bold', mix: optionMix('bold', 'Blue & Cyan'), onChange: () => {} }))
+    expect(html).toContain('data-kind="dot"')
+    expect(html).toContain('data-divided')
+    expect(html).toContain('style="--tile-columns:3"')
+    expect(html).toContain('<span class="dialkit-select-label" aria-hidden="true">Color mix</span>')
+    expect([...html.matchAll(/aria-label="([^"]+)" tabindex/g)].map(([, name]) => name.replaceAll('&amp;', '&'))).toEqual([
+      'Blue & Cyan',
+      'Yellow & Orange',
+      'Blue & Yellow',
+      'Blue, Cyan & Yellow',
+    ])
+    expect(html).toContain('conic-gradient(from 180deg, #0064E0 0% 50%, #25C8EE 50% 100%)')
+    expect(html).toContain('conic-gradient(from -60deg, #0064E0 0%')
+  })
+
+  it('disable ground-dependent Color mix circles in Light mode without moving them, and skip disabled options with arrow keys', () => {
+    const primary = getPack('primary')
+    const primaryLightHtml = renderToStaticMarkup(
+      createElement(PairPicker, { pack: 'primary', mix: lightMix(primary, defaultMix(primary)), light: true, onChange: () => {} }),
+    )
+    const primaryButtons = [...primaryLightHtml.matchAll(/<button[^>]*aria-label="([^"]+)"[^>]*>/g)]
+    expect(primaryButtons.map(([tag, name]) => [name.replaceAll('&amp;', '&'), tag.includes('data-disabled'), tag.includes('aria-checked="true"')])).toEqual([
+      ['All colors', true, false],
+      ['Blue & White', true, false],
+      ['Blue & Black', false, true],
+      ['White & Black', true, false],
+    ])
+
+    const atmosphericLightHtml = renderToStaticMarkup(
+      createElement(PairPicker, { pack: 'atmospheric', mix: optionMix('atmospheric', ALL_COLORS, true), light: true, onChange: () => {} }),
+    )
+    const atmosphericButtons = [...atmosphericLightHtml.matchAll(/<button[^>]*aria-label="([^"]+)"[^>]*>/g)]
+    expect(atmosphericButtons.map(([tag, name]) => [name.replaceAll('&amp;', '&'), tag.includes('data-disabled'), tag.includes('aria-checked="true"')])).toEqual([
+      ['All colors', false, true],
+      ['Blue & Ice', true, false],
+      ['Steel & Ice', true, false],
+      ['Blue & Steel', false, false],
+    ])
+
+    const options = [
+      { value: 'a', label: 'A' },
+      { value: 'b', label: 'B', disabled: true },
+      { value: 'c', label: 'C', disabled: true },
+      { value: 'd', label: 'D' },
+    ]
+    expect(enabledOptionForKey('ArrowRight', 0, options, 3)).toBe(3)
+    expect(enabledOptionForKey('ArrowLeft', 3, options, 3)).toBe(0)
+    expect(enabledOptionForKey('ArrowDown', 0, options, 3)).toBe(3)
+    expect(enabledOptionForKey('ArrowUp', 3, options, 3)).toBe(0)
+    expect(enabledOptionForKey('Home', 3, options, 3)).toBe(0)
+    expect(enabledOptionForKey('End', 0, options, 3)).toBe(3)
   })
 })

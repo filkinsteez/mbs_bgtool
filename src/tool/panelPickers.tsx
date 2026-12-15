@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { getPack, type MoodId, type PackId } from '@/light'
+import type { ColorMix } from '@/light/color/mix'
 import { hueOrder } from '@/light/color/packs'
+import { isOptionDisabled, optionMix, optionNames, PAIR_PATH, shownOption } from './colorPairs'
 import { MOOD_OPTIONS, PACK_DIAL_KEY, PACK_OPTIONS } from './dialConfig'
 import { FILTER_DIAL_KEY, FILTER_OPTIONS, type FilterChoice } from './filterControl'
 import { InfoTip } from './InfoTip'
@@ -84,6 +86,42 @@ export function PackPicker({ value, onChange }: { value: PackId; onChange: (pack
       tile={(option) => {
         const pack = getPack(option.value)
         return hueOrder(pack).map((index) => <span key={pack.colors[index].hex} style={{ background: pack.colors[index].hex }} />)
+      }}
+    />
+  )
+}
+
+/**
+ * A circle's fill in equal parts, one for each color: two halves side by side, the first at the left, and for three or
+ * more colors wedges from the center, the first at the top and the rest clockwise.
+ */
+export function circleFill(hexes: readonly string[]): string {
+  const part = 100 / hexes.length
+  const stops = hexes.map((hex, index) => `${hex} ${index * part}% ${(index + 1) * part}%`).join(', ')
+  return `conic-gradient(from ${hexes.length === 2 ? 180 : -180 / hexes.length}deg, ${stops})`
+}
+
+/**
+ * Toga's premade color mixes between the pack strips and the color sliders, with a thin divider above it: three split
+ * circles to a row (`circleFill`), one part per active color in Saffron hue order, with the name centered under each
+ * circle. In Light mode, mixes that depend on White or Ice stay in place disabled so the grid never jumps.
+ */
+export function PairPicker({ pack: packId, mix, light = false, onChange }: { pack: PackId; mix: ColorMix; light?: boolean; onChange: (mix: ColorMix) => void }) {
+  const pack = getPack(packId)
+  const options = optionNames(packId).map((name) => ({ value: name, label: name, disabled: isOptionDisabled(packId, name, light) }))
+  return (
+    <TilePicker
+      label="Color mix"
+      path={PAIR_PATH}
+      kind="dot"
+      columns={3}
+      divided
+      options={options}
+      value={shownOption(packId, mix, light)}
+      onChange={(name) => onChange(optionMix(packId, name))}
+      tile={(option) => {
+        const shares = optionMix(packId, option.value, light && !option.disabled).shares
+        return <span style={{ background: circleFill(hueOrder(pack).filter((index) => shares[index] > 0).map((index) => pack.colors[index].hex)) }} />
       }}
     />
   )
