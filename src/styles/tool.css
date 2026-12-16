@@ -606,9 +606,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--card-gap);
-  margin-top: 4px;
-  padding-top: 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  margin-top: 12px;
 }
 
 .tool-refine-toggle {
@@ -617,14 +615,15 @@
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  padding: 2px 0;
+  padding: 2px;
   border: none;
   border-radius: 4px;
   background: none;
   color: var(--dial-text-label);
   font: inherit;
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 500;
+  line-height: 20px;
   text-align: left;
   cursor: pointer;
   outline: 2px solid transparent;
@@ -1028,21 +1027,6 @@
     --tile-height: 24px;
   }
 
-  .tool-tiles[data-kind='dot'] {
-    --tile-height: 38px;
-    --name-gap: 6px;
-  }
-
-  .tool-tiles[data-kind='dot'] .tool-tiles-options {
-    gap: 8px 6px;
-    padding-top: 3px;
-  }
-
-  .tool-refine {
-    margin-top: 2px;
-    padding-top: 6px;
-  }
-
   .tool-tile-mark {
     gap: 4px;
   }
@@ -1176,4 +1160,101 @@
   .tool-panel.dial-column {
     overflow-y: auto;
   }
+}
+
+/*
+ * Step 1 layout (owner, 2026-12-16, matching thisistoga/mbs_bgtool-TC): four full-width rounded pack pill bars stacked
+ * directly on the panel with no card surface and no "Colors" heading, followed by one rounded Color mix card holding
+ * the centered "Color mix" header with right-aligned info icon, 3-column split circles, collapsible "Adjust the color
+ * mix" row, and Light mode row. Placed last so Step 1 keeps its proportions at every panel height while Steps 2, 3,
+ * and 4 stay unchanged.
+ */
+.tool-panel.dial-column .dialkit-panel-inline {
+  padding-top: 36px;
+}
+
+.tool-step:first-child {
+  --block-gap: 15px;
+  --title-gap: 20px;
+}
+
+.tool-step:first-child > .tool-step-title {
+  padding-inline: 4px;
+}
+
+/* Pack pills sit directly on the panel: 6px horizontal inset lets the 1px white ring at 5px offset align flush with
+   the Color mix card edges below. */
+.tool-step-body > .tool-tiles {
+  padding: 0 6px;
+  border-radius: 0;
+  background: none;
+}
+
+.tool-tiles[data-stacked] {
+  --tile-height: 20px;
+  --name-gap: 10px;
+}
+
+.tool-tiles[data-stacked] .tool-tiles-options {
+  gap: 12px;
+  padding-top: 6px;
+}
+
+.tool-tiles[data-stacked] .tool-tile {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tool-tiles[data-stacked] .tool-tile-face {
+  border-radius: 999px;
+  outline-width: 1px;
+  outline-offset: 5px;
+}
+
+.tool-tiles[data-stacked] .tool-tile > .tool-tile-label {
+  font-size: 9px;
+  line-height: 11px;
+  text-align: center;
+}
+
+.tool-card[data-card='mix'] {
+  --card-gap: 10px;
+  --card-bottom: 10px;
+  border-radius: 17px;
+  background: #212225;
+}
+
+.tool-card[data-card='mix'] > .tool-tiles {
+  gap: 14px;
+  padding: 9px 12px 0;
+}
+
+.tool-card[data-card='mix'] .tool-tiles-head > .dialkit-select-label {
+  color: var(--dial-text-primary);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.tool-card[data-card='mix'] > .tool-tiles[data-kind='dot'] {
+  --tile-height: 44px;
+  --name-gap: 8px;
+}
+
+.tool-card[data-card='mix'] > .tool-tiles[data-kind='dot'] .tool-tiles-head {
+  position: relative;
+  justify-content: center;
+}
+
+.tool-card[data-card='mix'] > .tool-tiles[data-kind='dot'] .tool-tiles-head > .tool-info {
+  position: absolute;
+  right: 0;
+}
+
+.tool-card[data-card='mix'] > .tool-tiles[data-kind='dot'] .tool-tiles-options {
+  gap: 14px 8px;
+  padding-top: 4px;
+}
+
+.tool-card[data-card='mix'] > .tool-tiles[data-kind='dot'] .tool-tile > .tool-tile-label {
+  font-size: 9px;
+  line-height: 11px;
 }

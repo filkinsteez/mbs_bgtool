@@ -33,8 +33,13 @@ describe('panel tiles', () => {
     expect([0, 2, 4].map((i) => optionForKey('ArrowUp', i, 5, 2))).toEqual([4, 0, 2])
   })
 
-  it('lay the four pack strips out two to a row', () => {
-    expect(renderToStaticMarkup(createElement(PackPicker, { value: 'bold', onChange: () => {} }))).toContain('style="--tile-columns:2"')
+  it('stack the four pack pill bars in one column with no Colors title row', () => {
+    const html = renderToStaticMarkup(createElement(PackPicker, { value: 'bold', onChange: () => {} }))
+    expect(html).toContain('data-stacked="true"')
+    expect(html).toContain('style="--tile-columns:1"')
+    expect(html).toContain('aria-label="Colors"')
+    expect(html).not.toContain('tool-tiles-head')
+    expect(html).not.toContain('tool-info')
   })
 
   it('show the filters as buttons that share the row, each name inside its button', () => {
@@ -47,16 +52,24 @@ describe('panel tiles', () => {
     }
   })
 
-  it('give the Colors card an info icon at the end of its title row, a button named About colors and described by its tip', () => {
-    const html = renderToStaticMarkup(createElement(PackPicker, { value: 'bold', onChange: () => {} }))
-    expect(html).toMatch(/<div class="tool-tiles-head"><span class="dialkit-select-label" aria-hidden="true">Colors<\/span><button type="button" class="tool-info" aria-label="About colors" aria-describedby="[^"]+-text">/)
+  it('give the Color mix header an info icon at its right end, a button named About colors and described by its tip', () => {
+    const html = renderToStaticMarkup(createElement(PairPicker, { pack: 'primary', mix: optionMix('primary', ALL_COLORS), onChange: () => {} }))
+    expect(html).toMatch(/<div class="tool-tiles-head"><span class="dialkit-select-label" aria-hidden="true">Color mix<\/span><button type="button" class="tool-info" aria-label="About colors" aria-describedby="[^"]+-text">/)
+    expect(renderToStaticMarkup(createElement(PackPicker, { value: 'bold', onChange: () => {} }))).not.toContain('tool-info')
     expect(renderToStaticMarkup(createElement(FilterPicker, { value: 'none', onChange: () => {} }))).not.toContain('tool-info')
   })
 
-  it('show the four packs with Primary and Atmospheric on the top row and Elemental and Bold on the bottom row, with Primary from White through Meta Blue to Near-black', () => {
+  it('show the four packs stacked in order Primary, Atmospheric, Elemental, Bold with Meta Blue first in every pill strip', () => {
     const html = renderToStaticMarkup(createElement(PackPicker, { value: 'bold', onChange: () => {} }))
     expect([...html.matchAll(/aria-label="([^"]+)" tabindex/g)].map(([, name]) => name)).toEqual(['Primary', 'Atmospheric', 'Elemental', 'Bold'])
-    expect(html).toContain('<span style="background:#FFFFFF"></span><span style="background:#0064E0"></span><span style="background:#1C2B33"></span>')
+    expect(html).toContain('<span style="background:#0064E0"></span><span style="background:#FFFFFF"></span><span style="background:#1C2B33"></span>')
+    expect(html).toContain(
+      '<span style="background:#0064E0"></span><span style="background:#D7E7EE"></span><span style="background:#7CA0B7"></span><span style="background:#53606A"></span><span style="background:#1C2B33"></span>',
+    )
+    expect(html).toContain(
+      '<span style="background:#0064E0"></span><span style="background:#B69D74"></span><span style="background:#174A3A"></span><span style="background:#D4F57A"></span><span style="background:#410740"></span>',
+    )
+    expect(html).toContain('<span style="background:#0064E0"></span><span style="background:#25C8EE"></span><span style="background:#FFD61E"></span><span style="background:#FF4F00"></span>')
   })
 
   it('have a picture for every mood', () => {
@@ -101,12 +114,12 @@ describe('panel tiles', () => {
     expect(pictures.filter((src) => !existsSync(path.join(process.cwd(), 'public', src)))).toEqual([])
   })
 
-  it('draw Color mix split circles in equal parts with Saffron hexes, three to a row, divided from pack strips', () => {
+  it('draw Color mix split circles in equal parts with Saffron hexes, three to a row, at the top of the Color mix card', () => {
     expect(circleFill(['#0064E0', '#25C8EE'])).toBe('conic-gradient(from 180deg, #0064E0 0% 50%, #25C8EE 50% 100%)')
     expect(circleFill(['#111111', '#222222', '#333333', '#444444'])).toBe('conic-gradient(from -45deg, #111111 0% 25%, #222222 25% 50%, #333333 50% 75%, #444444 75% 100%)')
     const html = renderToStaticMarkup(createElement(PairPicker, { pack: 'bold', mix: optionMix('bold', 'Blue & Cyan'), onChange: () => {} }))
     expect(html).toContain('data-kind="dot"')
-    expect(html).toContain('data-divided')
+    expect(html).not.toContain('data-divided')
     expect(html).toContain('style="--tile-columns:3"')
     expect(html).toContain('<span class="dialkit-select-label" aria-hidden="true">Color mix</span>')
     expect([...html.matchAll(/aria-label="([^"]+)" tabindex/g)].map(([, name]) => name.replaceAll('&amp;', '&'))).toEqual([
@@ -124,7 +137,7 @@ describe('panel tiles', () => {
     const primaryLightHtml = renderToStaticMarkup(
       createElement(PairPicker, { pack: 'primary', mix: lightMix(primary, defaultMix(primary)), light: true, onChange: () => {} }),
     )
-    const primaryButtons = [...primaryLightHtml.matchAll(/<button[^>]*aria-label="([^"]+)"[^>]*>/g)]
+    const primaryButtons = [...primaryLightHtml.matchAll(/<button[^>]*role="radio"[^>]*aria-label="([^"]+)"[^>]*>/g)]
     expect(primaryButtons.map(([tag, name]) => [name.replaceAll('&amp;', '&'), tag.includes('data-disabled'), tag.includes('aria-checked="true"')])).toEqual([
       ['All colors', true, false],
       ['Blue & White', true, false],
@@ -135,7 +148,7 @@ describe('panel tiles', () => {
     const atmosphericLightHtml = renderToStaticMarkup(
       createElement(PairPicker, { pack: 'atmospheric', mix: optionMix('atmospheric', ALL_COLORS, true), light: true, onChange: () => {} }),
     )
-    const atmosphericButtons = [...atmosphericLightHtml.matchAll(/<button[^>]*aria-label="([^"]+)"[^>]*>/g)]
+    const atmosphericButtons = [...atmosphericLightHtml.matchAll(/<button[^>]*role="radio"[^>]*aria-label="([^"]+)"[^>]*>/g)]
     expect(atmosphericButtons.map(([tag, name]) => [name.replaceAll('&amp;', '&'), tag.includes('data-disabled'), tag.includes('aria-checked="true"')])).toEqual([
       ['All colors', false, true],
       ['Blue & Ice', true, false],

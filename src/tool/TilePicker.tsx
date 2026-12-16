@@ -99,15 +99,33 @@ interface TilePickerProps<T extends string> {
   info?: ReactNode
   /** Tiles per row; all of them in one row when left out. */
   columns?: number
+  /** One full-width tile per row (the Step 1 color pack pills). */
+  stacked?: boolean
   /** A thin line over the group, between it and the group before it in the same card. */
   divided?: boolean
+  /** No visible title row: the label only names the radiogroup for screen readers. */
+  untitled?: boolean
 }
 
 /**
  * A panel choice drawn as rows of named tiles, the chosen one ringed. A radio group: the arrow keys move the choice,
  * and Tab reaches the chosen tile only, or the first enabled tile while none is chosen.
  */
-export function TilePicker<T extends string>({ label, path, kind, options, value, onChange, tile, info, columns = options.length, divided }: TilePickerProps<T>) {
+export function TilePicker<T extends string>({
+  label,
+  path,
+  kind,
+  options,
+  value,
+  onChange,
+  tile,
+  info,
+  columns: perRow,
+  stacked,
+  divided,
+  untitled,
+}: TilePickerProps<T>) {
+  const columns = stacked ? 1 : (perRow ?? options.length)
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const chosen = options.find((option) => option.value === value && !option.disabled)
   const reached = chosen ?? options.find((option) => !option.disabled) ?? options[0]
@@ -121,13 +139,22 @@ export function TilePicker<T extends string>({ label, path, kind, options, value
   }
 
   return (
-    <div className="tool-tiles" data-kind={kind} data-divided={divided || undefined} role="radiogroup" aria-label={label}>
-      <div className="tool-tiles-head">
-        <span className="dialkit-select-label" aria-hidden="true">
-          {label}
-        </span>
-        {info}
-      </div>
+    <div
+      className="tool-tiles"
+      data-kind={kind}
+      data-stacked={stacked || undefined}
+      data-divided={divided || undefined}
+      role="radiogroup"
+      aria-label={label}
+    >
+      {!untitled && (
+        <div className="tool-tiles-head">
+          <span className="dialkit-select-label" aria-hidden="true">
+            {label}
+          </span>
+          {info}
+        </div>
+      )}
       <div className="tool-tiles-options" style={{ '--tile-columns': columns } as CSSProperties}>
         {options.map((option, index) => (
           <button

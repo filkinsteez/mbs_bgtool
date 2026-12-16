@@ -298,10 +298,12 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
     are gone, and looks are softer in general. No Seed slider (owner,
     2026-11-06).
   - The panel is four numbered steps, top to bottom: "1. Pick a color
-    pack" (the 2×2 pack strips, Toga's "Color mix" split-circle presets,
-    the collapsible "Adjust the color mix" color sliders with per-color
-    on/off switches since 2026-12-15, and for Primary and Atmospheric
-    since 2026-11-25, the Light mode toggle), "2. Pick
+    pack" (since 2026-12-16, the four stacked full-width pack pill bars
+    directly on the panel with no card surface and no "Colors" heading,
+    followed by one rounded "Color mix" card holding the split-circle
+    presets, the collapsible "Adjust the color mix" sliders with
+    per-color on/off switches, and for Primary and Atmospheric since
+    2026-11-25, the Light mode toggle), "2. Pick
     a mood" (the moods, then three picture options in Contour and Sunrise
     since 2026-11-24, then Shuffle; Play sat under it from 2026-11-25
     until the timeline under the image took its place on 2026-11-30),
@@ -371,12 +373,14 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
   under it are picked from small pictures and Filter from icons, each with its name, not dropdowns
   (Format is a dropdown since 2026-11-17, below); the pictures are fixed
   renders from `scripts/light/panel-pictures.mjs`, not live, in the Atmospheric pack
-  whichever pack is picked. No free color pickers: Colors shows each pack
-  as a strip of its exact hexes, and you pick a pack. The strips sit in two
-  rows of two (owner, 2026-11-13: "can you make the color palettes 2 rows
-  of 2?"), with Primary and Atmospheric on the top row and Elemental and
-  Bold on the bottom row while a plain link still opens on Bold (owner,
-  2026-12-11). Every option's name
+  whichever pack is picked.   No free color pickers: Step 1 shows each pack
+  as a full-width rounded pill bar of its exact hexes, and you pick a
+  pack. Since 2026-12-16 the four pill bars stack in one column directly
+  under "1. Pick a color pack" with no card surface and no "Colors"
+  heading, in order Primary, Atmospheric, Elemental, Bold (while a plain
+  link still opens on Bold), with Meta Blue leading on the left of every
+  pill strip (`src/tool/panelPickers.tsx`, replacing the 2026-11-13 2×2
+  grid). Every option's name
   shows under its picture or strip, and inside the Filter options. The
   Filter options are rectangles of equal width that fill their row
   (owner, 2026-11-11: "can we have these be rectangular so they split the
@@ -572,30 +576,40 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
     ratio: `4 s` + `1 s` at `5 s`).
   - `scripts/light/motion-check.mjs` drives the timeline and Export video
     in Chrome and checks them; it needs `SHOW_MOTION` on.
-- Color mix selector (owner, 2026-12-15, ported from
-  `thisistoga/mbs_bgtool-TC`): inside Step 1's Colors card, below our 2×2
-  pack grid and separated by a hairline divider, a "Color mix" grid shows
-  Toga's premade mixes as 3-to-a-row split circles (`src/tool/colorPairs.ts`,
-  `PairPicker` in `src/tool/panelPickers.tsx`, `.tool-tiles[data-kind='dot']`
-  in `src/styles/tool.css`): Primary (All colors, Blue & White, Blue & Black,
-  White & Black), Atmospheric (All colors, Blue & Ice, Steel & Ice, Blue &
-  Steel), Bold (Blue & Cyan, Yellow & Orange, Blue & Yellow, Blue, Cyan &
-  Yellow), and Elemental (Blue & Lime, Forest & Lime, Blue & Plum, Sand &
-  Blue, Sand, Blue & Lime, Sand, Blue & Plum, Sand, Lime, Blue & Plum).
-  Each circle uses our current Saffron pack hexes in hue order and sets
-  its mix on 5% steps with no new URL parameter (stored in `mix=`). A
-  plain `/` link opens on Bold's first mix (`Blue & Cyan`, `openingState`
-  in `src/tool/state.ts`), and picking a pack switches to that pack's
-  first mix (`startMix`), while links that already name `pack=` without
-  `mix=` still open on the pack's default mix. Under "Color mix", a
+- Step 1 layout and Color mix selector (owner, 2026-12-15 and 2026-12-16,
+  matching `thisistoga/mbs_bgtool-TC`): directly under "1. Pick a color
+  pack", the four color packs sit on the panel with no card surface and
+  no "Colors" heading, stacked in one column (Primary, Atmospheric,
+  Elemental, Bold) as full-width rounded pill bars (`border-radius:
+  999px`, 20 px tall) with centered names below each pill and a 1 px
+  white outer selection ring at 5 px offset. Meta Blue leads on the left
+  of every pill strip, followed by the pack's remaining colors in hue
+  order (`PackPicker` in `src/tool/panelPickers.tsx`), while `HUE_ORDER`,
+  rendering, and sliders stay unchanged. Below the four pack pills sits
+  one rounded "Color mix" card (`card: 'mix'`, `#212225`, 17 px radius)
+  containing a centered "Color mix" header with the right-aligned `(i)`
+  info icon (`InfoTip`), premade mixes as 3-to-a-row split circles
+  (`src/tool/colorPairs.ts`, `PairPicker` in `src/tool/panelPickers.tsx`,
+  `.tool-tiles[data-kind='dot']` in `src/styles/tool.css`): Primary (All
+  colors, Blue & White, Blue & Black, White & Black), Atmospheric (All
+  colors, Blue & Ice, Steel & Ice, Blue & Steel), Bold (Blue & Cyan,
+  Yellow & Orange, Blue & Yellow, Blue, Cyan & Yellow), and Elemental
+  (Blue & Lime, Forest & Lime, Blue & Plum, Sand & Blue, Sand, Blue &
+  Lime, Sand, Blue & Plum, Sand, Lime, Blue & Plum). Each circle uses
+  our current Saffron pack hexes in hue order and sets its mix on 5%
+  steps with no new URL parameter (stored in `mix=`). A plain `/` link
+  opens on Bold's first mix (`Blue & Cyan`, `openingState` in
+  `src/tool/state.ts`), and picking a pack switches to that pack's first
+  mix (`startMix`), while links that already name `pack=` without `mix=`
+  still open on the pack's default mix. Under the circles sits the
   collapsible "Adjust the color mix" row (`src/tool/Refine.tsx`, shut on
-  load) reveals the 5% color sliders with a per-color on/off switch at
+  load) revealing the 5% color sliders with a per-color on/off switch at
   the right of each row (`src/tool/MixControl.tsx`), keeping at least 2
-  colors on and max 90% per color (no 1-color 100% mode). In Light mode
-  (Primary and Atmospheric), mixes that include the disabled ground color
-  (White or Ice, plus Primary's All colors) stay in place greyed out and
-  disabled, and the Light mode toggle stays visible outside "Adjust the
-  color mix".
+  colors on and max 90% per color (no 1-color 100% mode). At the bottom
+  of the card for Primary and Atmospheric sits the Light mode toggle; in
+  Light mode, mixes that include the disabled ground color (White or
+  Ice, plus Primary's All colors) stay in place greyed out and disabled,
+  and White/Ice's slider stays disabled in place without layout shift.
 - Brief: `docs/light/BRIEF.md`. Roadmap: `docs/light/ROADMAP.md`.
 
 ## MCP server (owner, 2026-12-03)
@@ -682,10 +696,9 @@ On 2026-11-12 at 8:26 AM the owner asked for no major changes ("i think we're ge
 - A second exception, asked for by the owner on 2026-11-09: the numbered
   step titles in the panel ("1. Pick a color pack" and the others).
 - A third exception, asked for by the owner on 2026-11-12: an "i in a
-  circle" at the right of the Colors card's title, with a hover tooltip
-  that links to documentation ("can we add a little information icon (i
-  in a circle) right aligned inline with colors that links to
-  documentation – should be like a hover tool tip"). Until the owner gives
+  circle" at the right of the Color mix card's title (moved from the old
+  Colors header on 2026-12-16 when the pack pills moved outside the card),
+  with a hover tooltip that links to documentation. Until the owner gives
   the URL (`COLORS_DOC_URL` in `src/tool/panelPickers.tsx`), the tooltip
   only reads "documentation link here" (owner: "just a "documentation link
   here""), and that text becomes the link once the URL is set.

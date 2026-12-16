@@ -69,23 +69,28 @@ export function ChoicePicker({ mood, value, onChange }: { mood: MoodId; value: M
 }
 
 /**
- * Each pack as a strip of its own colors in hue order, as the color rows and the pictures have them, two to a row
- * (owner, 2026-11-13: "can you make the color palettes 2 rows of 2?").
+ * Each pack as a full-width rounded pill bar directly under Step 1's title (owner, 2026-12-16): stacked in one column
+ * in order Primary, Atmospheric, Elemental, Bold, with no card surface and no "Colors" heading. Meta Blue leads on the
+ * left of every pill strip, followed by the pack's remaining colors in hue order; rendering and sliders keep HUE_ORDER.
  */
 export function PackPicker({ value, onChange }: { value: PackId; onChange: (pack: PackId) => void }) {
   return (
     <TilePicker
       label="Colors"
+      untitled
       path={PACK_DIAL_KEY}
       kind="swatch"
-      columns={2}
+      stacked
       options={PACK_OPTIONS}
       value={value}
       onChange={onChange}
-      info={<InfoTip label="About colors" text={COLORS_INFO} href={COLORS_DOC_URL} />}
       tile={(option) => {
         const pack = getPack(option.value)
-        return hueOrder(pack).map((index) => <span key={pack.colors[index].hex} style={{ background: pack.colors[index].hex }} />)
+        const order = hueOrder(pack)
+        const blue = order.find((index) => pack.colors[index].name === 'Meta Blue')
+        return (blue === undefined ? order : [blue, ...order.filter((index) => index !== blue)]).map((index) => (
+          <span key={pack.colors[index].hex} style={{ background: pack.colors[index].hex }} />
+        ))
       }}
     />
   )
@@ -102,9 +107,10 @@ export function circleFill(hexes: readonly string[]): string {
 }
 
 /**
- * Toga's premade color mixes between the pack strips and the color sliders, with a thin divider above it: three split
- * circles to a row (`circleFill`), one part per active color in Saffron hue order, with the name centered under each
- * circle. In Light mode, mixes that depend on White or Ice stay in place disabled so the grid never jumps.
+ * Premade color mixes at the top of Step 1's Color mix card: centered "Color mix" title with the info icon right-aligned
+ * on the same row, followed by three split circles to a row (`circleFill`), one part per active color in Saffron hue
+ * order, with the name centered under each circle. In Light mode, mixes that depend on White or Ice stay in place
+ * disabled so the grid never jumps.
  */
 export function PairPicker({ pack: packId, mix, light = false, onChange }: { pack: PackId; mix: ColorMix; light?: boolean; onChange: (mix: ColorMix) => void }) {
   const pack = getPack(packId)
@@ -115,7 +121,7 @@ export function PairPicker({ pack: packId, mix, light = false, onChange }: { pac
       path={PAIR_PATH}
       kind="dot"
       columns={3}
-      divided
+      info={<InfoTip label="About colors" text={COLORS_INFO} href={COLORS_DOC_URL} />}
       options={options}
       value={shownOption(packId, mix, light)}
       onChange={(name) => onChange(optionMix(packId, name))}

@@ -502,13 +502,12 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
               paths: PACK_PATHS,
               node: <PackPicker value={pack} onChange={choosePack} />,
               replace: true,
-              card: 'colors',
               step: '1. Pick a color pack',
             },
             {
               paths: PAIR_PATHS,
               node: <PairPicker pack={pack} mix={mix} light={light} onChange={(next) => setValue(MIX_DIAL_KEY, mixPanelValue(next))} />,
-              card: 'colors',
+              card: 'mix',
             },
             {
               paths: MIX_PATHS,
@@ -524,7 +523,7 @@ export function Tool({ searchParams }: { searchParams: SearchParams }) {
                 </Refine>
               ),
               replace: true,
-              card: 'colors',
+              card: 'mix',
             },
             {
               paths: MOOD_PATHS,

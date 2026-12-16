@@ -9,9 +9,9 @@ import { panelLayout, panelSteps, StepTitle, withLabels, type PanelBlock, type P
 
 /** The tool's slots in panel order, as `Tool` lays them out. */
 const SLOTS = [
-  { paths: ['colors'], replace: true, card: 'colors', step: '1. Pick a color pack' },
-  { paths: ['pair'], card: 'colors' },
-  { paths: ['mix'], replace: true, card: 'colors' },
+  { paths: ['colors'], replace: true, step: '1. Pick a color pack' },
+  { paths: ['pair'], card: 'mix' },
+  { paths: ['mix'], replace: true, card: 'mix' },
   { paths: ['mood'], replace: true, card: 'mood', step: '2. Pick a mood' },
   { paths: [CHOICE_PATH], card: 'mood' },
   { paths: ['seed'], replace: true, card: 'mood' },
@@ -43,7 +43,8 @@ describe('tool panel layout', () => {
     DialStore.registerPanel(id, 'Check', buildDialConfig(DEFAULT_STATE, 'Export', 'none'))
     const offBlocks = panelLayout(paths(), SLOTS)
     expect(shows(paths(), offBlocks)).toEqual([
-      { card: 'colors', shows: ['colors', 'pair', 'mix'] },
+      { card: undefined, shows: ['colors'] },
+      { card: 'mix', shows: ['pair', 'mix'] },
       { card: 'mood', shows: ['mood', CHOICE_PATH, 'seed'] },
       { card: 'filter', shows: ['filter'] },
       { card: 'export', shows: ['format', 'size', 'export'] },
@@ -56,6 +57,13 @@ describe('tool panel layout', () => {
       { title: '4. Export', shows: ['format', 'size', 'export'] },
     ])
 
+    // Primary and Atmospheric place the Light mode toggle inside the Color mix card under mix.
+    DialStore.updatePanel(id, 'Check', buildDialConfig(DEFAULT_STATE, 'Export', 'none', 'primary'))
+    const primaryBlocks = panelLayout(paths(), SLOTS)
+    expect(shows(paths(), primaryBlocks)[0]).toEqual({ card: undefined, shows: ['colors'] })
+    expect(shows(paths(), primaryBlocks)[1]).toEqual({ card: 'mix', shows: ['pair', 'mix', 'lightMode'] })
+    expect(tree(panelSteps(primaryBlocks, SLOTS))).toEqual(tree(off))
+
     DialStore.updatePanel(id, 'Check', buildDialConfig(DEFAULT_STATE, 'Export', 'grain'))
     const grain = panelSteps(panelLayout(paths(), SLOTS), SLOTS)
     expect(stepShows(paths(), grain)[2]).toEqual({ title: '3. Apply a filter', shows: ['filter', 'density'] })
@@ -64,7 +72,7 @@ describe('tool panel layout', () => {
     // Pixel's Asymmetrical toggle sits in the Filter card under Density.
     DialStore.updatePanel(id, 'Check', buildDialConfig(DEFAULT_STATE, 'Export', 'pixel'))
     const pixelBlocks = panelLayout(paths(), SLOTS)
-    expect(shows(paths(), pixelBlocks)[2]).toEqual({ card: 'filter', shows: ['filter', 'density', 'asymmetrical'] })
+    expect(shows(paths(), pixelBlocks)[3]).toEqual({ card: 'filter', shows: ['filter', 'density', 'asymmetrical'] })
     expect(tree(panelSteps(pixelBlocks, SLOTS))).toEqual(tree(off))
     DialStore.unregisterPanel(id)
   })

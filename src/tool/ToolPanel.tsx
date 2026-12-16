@@ -163,7 +163,7 @@ export function ToolPanel({
     block.card === undefined ? (
       <Fragment key={block.key}>{block.parts.map(renderPart)}</Fragment>
     ) : (
-      <div key={block.key} className="tool-card">
+      <div key={block.key} className="tool-card" data-card={block.card}>
         {block.parts.map(renderPart)}
       </div>
     )
